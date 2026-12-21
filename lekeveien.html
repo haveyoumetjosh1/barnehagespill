@@ -29,6 +29,22 @@
     background: var(--tc); box-shadow: 0 8px 0 color-mix(in srgb, var(--tc) 72%, #1E2A4A), 0 14px 10px rgba(30,60,120,.18);
   }
   .tile .ic { width: 50px; height: 50px; }
+  .tile .house { position: absolute; right: -14px; top: -16px; width: 38px; height: 38px; filter: drop-shadow(0 3px 2px rgba(30,42,74,.35)); animation: build .6s ease; }
+  @keyframes build { 0% { transform: scale(0) translateY(20px); } 70% { transform: scale(1.25); } 100% { transform: none; } }
+  .sc .hs { width: 18px; height: 18px; vertical-align: -3px; }
+  .choose .panel { text-align: center; width: min(720px, calc(94 * var(--vw))); }
+  .choose-row { display: flex; gap: 22px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .pick-btn { font: inherit; border: none; border-radius: 26px; padding: 22px 30px; min-width: 240px; cursor: pointer; color: #fff; font-weight: bold;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 7px 0 rgba(30,42,74,.25); transition: transform .15s; }
+  .pick-btn:hover { transform: translateY(-4px); }
+  .pick-btn .big { font-size: 34px; }
+  .pick-btn .st { font-size: 34px; letter-spacing: 2px; }
+  .pick-btn small { font-size: 17px; opacity: .95; font-weight: normal; }
+  .pick-btn.safe { background: #1F9E66; }
+  .pick-btn.brave { background: #E8473F; }
+  .surprise { text-align: center; width: min(560px, calc(92 * var(--vw))); }
+  .surprise .gift { width: 120px; height: 120px; margin: 0 auto; animation: build .7s ease; }
+  .surprise p { font-size: 32px; font-weight: bold; margin: 12px 0 18px; }
   .tile::before { content: ""; position: absolute; left: 10px; right: 26px; top: 7px; height: 9px; border-radius: 5px; background: rgba(255,255,255,.22); }
   .tile.goal::before, .tile.start::before { display: none; }
   .art { width: 100%; height: 100%; display: block; }
@@ -145,7 +161,7 @@
   .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
   .legend span { display: flex; align-items: center; gap: 6px; }
   .legend b { width: 22px; height: 22px; border-radius: 6px; background: var(--tc); display: inline-flex; align-items: center; justify-content: center; padding: 2px; }
-  .legend .diff { grid-column: 1 / -1; }
+  .legend .diff { grid-column: 1 / -1; display: block; line-height: 1.4; }
 
   /* ---------- oppgavevindu ---------- */
   .chal .panel { width: min(900px, calc(96 * var(--vw))); }
@@ -288,7 +304,9 @@
 <!-- oppsett: hvem spiller, og hvilken bil -->
 <div class="dialog setup open" id="setupDlg"><div class="panel">
   <div class="panel-head"><h2>Lekeveien</h2><button class="x-close" id="setupClose" title="Lukk" aria-label="Lukk">×</button></div>
-  <p>Kast terningen, kjør bilen og løs oppgaven der du stopper. Riktig svar gir like mange stjerner som ruter du kjørte, så svarer alle riktig, får alle like mange stjerner. På lag bytter dere på: hver oppgave går til nestemann på laget.</p>
+  <p id="setupIntro"></p>
+  <div class="row-opts"><span>Spillemåte</span>
+    <div class="seg" id="playSeg"><button data-p="konk">Konkurranse</button><button data-p="ove">Øvemodus (uten poeng)</button></div></div>
   <div class="row-opts"><span>Hvem spiller?</span>
     <div class="seg" id="modeSeg"><button data-m="players">Hver for seg</button><button data-m="teams">Lag (buss)</button></div></div>
   <div class="garage" id="garage"></div>
@@ -307,6 +325,22 @@
   <div id="chalBody"></div>
   <div class="hint-row"><button class="btn hint-btn" id="hintBtn" title="Få et lite hint">Hint</button></div>
   <div class="result" id="chalResult"></div>
+</div></div>
+
+<!-- trygg eller modig: velg vanskelighet før oppgaven -->
+<div class="dialog choose" id="chooseDlg"><div class="panel">
+  <h2 id="chooseTitle"></h2>
+  <div class="choose-row">
+    <button class="pick-btn safe" id="pickSafe"><span class="big">Lett</span><span class="st" id="safeStars"></span><small>Trygt valg</small></button>
+    <button class="pick-btn brave" id="pickBrave"><span class="big">Vanskelig</span><span class="st" id="braveStars"></span><small>Modig valg</small></button>
+  </div>
+</div></div>
+<!-- overraskelseskort -->
+<div class="dialog" id="cardDlg"><div class="panel surprise">
+  <div class="gift" id="cardGift"></div>
+  <h2>Overraskelse!</h2>
+  <p id="cardText"></p>
+  <button class="btn primary" id="cardOk">OK</button>
 </div></div>
 
 <div class="dialog" id="endDlg"><div class="panel" style="text-align:center">
@@ -388,8 +422,7 @@ const TYPES = {
   order:  { icon: "ikonRekke", name: "Sett i rekkefølge", color: "#3B4A8C" },
   prep:   { icon: "ikonPrep", name: "Hvor er dyret?", color: "#B5651D" },
   odd:    { icon: "ikonPasser", name: "Hva passer ikke?", color: "#C2410C" },
-  star:   { icon: "stjerneHvit", name: "Stjerne!", color: "#F2A922" },
-  again:  { icon: "terning", name: "Kast igjen!", color: "#D9468F" }
+  surprise: { icon: "gave", name: "Overraskelse", color: "#F2A922" }
 };
 const DIFF = ["Lett", "Middels", "Vanskelig"];
 const BW = 1120, BH = 800, COLS = 8, ROWS = 5;
@@ -405,7 +438,7 @@ function buildTiles() {
   tiles.forEach((t, i) => {
     if (i === 0) { t.type = "start"; return; }
     if (i === last) { t.type = "goal"; return; }
-    if (i % 7 === 0) { t.type = i % 14 === 0 ? "again" : "star"; t.diff = 0; return; }
+    if (i % 7 === 0) { t.type = "surprise"; t.diff = 0; return; }
     let k; do { k = pick(kinds); } while (k === prev);
     prev = k; t.type = k;
     // vanskeligere jo lenger ut på veien, men litt tilfeldig
@@ -425,9 +458,9 @@ function drawBoard() {
     else if (t.type === "goal") html += `<div class="tile goal" id="t${i}" style="left:${t.x}px;top:${t.y}px"><span>MÅL</span></div>`;
     else {
       const T = TYPES[t.type];
-      const dots = ["letter", "number", "spell", "animal", "gap", "order", "prep", "odd"].includes(t.type)
+      const dots = LEARN() && ["letter", "number", "spell", "animal", "gap", "order", "prep", "odd"].includes(t.type)
         ? `<div class="dots">${[0, 1, 2].map(k => `<i class="${k <= t.diff ? "" : "off"}"></i>`).join("")}</div>` : "";
-      html += `<div class="tile" id="t${i}" style="left:${t.x}px;top:${t.y}px;--tc:${T.color}" title="${T.name}"><div class="ic">${ART.svg(T.icon)}</div>${dots}</div>`;
+      html += `<div class="tile" id="t${i}" style="left:${t.x}px;top:${t.y}px;--tc:${T.color}" title="${T.name}"><div class="ic">${ART.svg(T.icon)}</div>${dots}<div class="hslot" id="h${i}"></div></div>`;
     }
   });
   // pynt mellom radene: trær, hus, blomster ... de reiser seg når brettet vippes
@@ -452,14 +485,14 @@ let setup = loadSetup();
 function loadSetup() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem("lekeveienSetup")); } catch (e) {}
-  if (s && s.players) return s;
+  if (s && s.players) { if (!s.play) s.play = "konk"; return s; }
   let names = ["Ola", "Kari", "Per", "Liv"];
   try {
     const c = JSON.parse(localStorage.getItem("compSetup"));
     if (c && c.names) { const n = c.names.split(/\n/).map(x => x.trim()).filter(Boolean); if (n.length >= 2) names = n.slice(0, 8); }
   } catch (e) {}
   return {
-    mode: "players",
+    mode: "players", play: "konk",
     players: names.map((n, i) => ({ name: n, type: CAR_TYPES[i % 3][0], color: CAR_COLORS[i % CAR_COLORS.length] })),
     teams: [{ name: "Lag Rød", members: "Ola, Kari, Per", color: "#E8473F" }, { name: "Lag Blå", members: "Liv, Emma", color: "#2F6FDB" }]
   };
@@ -479,11 +512,15 @@ function makeSides() {
         veh: { type: "bus", color: t.color, label: t.name.trim(), faces: members.length ? members.map(avatarOf) : [avatarOf(t.name)] } };
     });
   }
-  sides.forEach(s => { s.pos = 0; s.stars = 0; s.done = false; s.place = 0; s.mi = 0; });
+  sides.forEach(s => { s.pos = 0; s.stars = 0; s.done = false; s.place = 0; s.mi = 0; s.streak = 0; });
 }
 // på lag bytter medlemmene på: hver oppgave går til nestemann på laget
 const member = s => s.members && s.members.length ? s.members[s.mi % s.members.length] : "";
-let stake = 0; // stjerner det står om i oppgaven nå (= ruter kjørt dette kastet)
+let stake = 0; // stjerner det står om i oppgaven nå (1 for lett, 3 for vanskelig)
+// Øvemodus: ingen poeng, ingen hus, ingen rangering. Bare øving og moro.
+const LEARN = () => setup.play === "ove";
+const houseSVG = c => `<svg viewBox="0 0 24 24" class="hs"><path d="M12 2.5 1.8 11H5v9.5h14V11h3.2z" fill="${c}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><rect x="10" y="13.5" width="4" height="7" rx="1" fill="#fff"/></svg>`;
+function drawHouse(i) { const t = tiles[i], el = $("h" + i); if (el) el.innerHTML = t.owner == null ? "" : `<div class="house">${houseSVG(sides[t.owner].color)}</div>`; }
 
 /* ---------- brikker på brettet ---------- */
 function placeTokens() {
@@ -584,34 +621,84 @@ async function playTurn() {
   const n = await rollDie();
   banner(`${n}!`, 900);
   await sleep(600);
-  const from = s.pos;
   await drive(turn, n);
-  const t = tiles[s.pos];
-  // rettferdig poeng: riktig svar gir like mange stjerner som ruter kjørt.
-  // Den som svarer riktig hver gang, får derfor akkurat like mange stjerner som veien er lang.
-  const steps = s.pos - from;
-  $("t" + s.pos).classList.remove("landed"); void $("t" + s.pos).offsetWidth; $("t" + s.pos).classList.add("landed");
-  let again = false;
-  if (s.pos === LAST()) {
-    s.done = true; finishCount++; s.place = finishCount;
-    s.stars += steps;
-    banner(`${esc(s.name)} er i mål! +${steps} ${STAR()}`, 2200); confetti(200, $("tok" + turn));
-    await sleep(2200);
-  } else if (t.type === "star") {
-    s.stars += steps; banner(`Stjerne! +${steps} ${STAR()}`, 1500); confetti(70, $("t" + s.pos)); await sleep(1500);
-  } else if (t.type === "again") {
-    s.stars += steps; banner(`+${steps} ${STAR()} Kast igjen! ${ico("terning")}`, 1500); await sleep(1500); again = true;
-  } else {
-    stake = steps;
-    const ok = await challenge(t.type, t.diff, s);
-    if (ok) s.stars += steps;
-    s.mi++; // neste oppgave går til nestemann på laget
-  }
+  const again = await resolveTile(s);
   renderSide();
   if (sides.every(x => x.done)) return finish();
-  if (!again) nextTurn();
+  if (!again || s.done) nextTurn();
   busy = false; $("rollBtn").disabled = false;
   renderSide(); placeTokens();
+}
+const starsTxt = n => `${n} ${STAR()}`;
+async function bannerWait(html, ms) { banner(html, ms); await sleep(ms); }
+// det som skjer på ruta bilen stoppet på. Svarer true hvis spilleren skal kaste igjen.
+async function resolveTile(s) {
+  const me = sides.indexOf(s), t = tiles[s.pos];
+  $("t" + s.pos).classList.remove("landed"); void $("t" + s.pos).offsetWidth; $("t" + s.pos).classList.add("landed");
+  if (s.pos === LAST()) {
+    s.done = true; finishCount++; s.place = finishCount;
+    // kappløp: de første i mål får bonus
+    const bonus = LEARN() ? 0 : [5, 3, 1][s.place - 1] || 0;
+    s.stars += bonus;
+    confetti(200, $("tok" + me));
+    await bannerWait(`${esc(s.name)} er i mål!${bonus ? ` Nr. ${s.place}: +${starsTxt(bonus)}` : ""}`, 2400);
+    return false;
+  }
+  if (t.type === "surprise") return surprise(s);
+  // huset til en annen: eieren får en bonusstjerne
+  if (!LEARN() && t.owner != null && t.owner !== me) {
+    const o = sides[t.owner]; o.stars += 1; renderSide();
+    await bannerWait(`Huset til ${esc(o.name)}! ${esc(o.name)} får +${starsTxt(1)}`, 1900);
+  }
+  let diff = t.diff;
+  if (!LEARN()) { const brave = await choose(s, t); diff = brave ? 2 : 0; stake = brave ? 3 : 1; } else stake = 0;
+  const ok = await challenge(t.type, diff, s);
+  s.mi++; // neste oppgave går til nestemann på laget
+  if (LEARN()) return false;
+  if (!ok) { s.streak = 0; return false; }
+  s.stars += stake; s.streak++;
+  renderSide();
+  if (t.owner == null) { t.owner = me; drawHouse(s.pos); await bannerWait(`${esc(s.name)} bygger et hus!`, 1700); }
+  if (s.streak % 3 === 0) { s.stars += 2; renderSide(); confetti(90, $("tok" + me)); await bannerWait(`Tre riktige på rad! +${starsTxt(2)}`, 1900); }
+  return false;
+}
+// trygt eller modig valg før oppgaven
+function choose(s, t) {
+  return new Promise(res => {
+    const who = member(s) || s.name;
+    $("chooseTitle").innerHTML = `${esc(who)}, hvor modig er du? <br><small style="font-size:18px;color:var(--muted)">${TYPES[t.type].name}</small>`;
+    $("safeStars").innerHTML = STAR();
+    $("braveStars").innerHTML = STAR().repeat(3);
+    $("chooseDlg").classList.add("open");
+    say(`${who}, lett eller vanskelig?`);
+    const pickIt = brave => { $("chooseDlg").classList.remove("open"); res(brave); };
+    $("pickSafe").onclick = () => pickIt(false);
+    $("pickBrave").onclick = () => pickIt(true);
+  });
+}
+// overraskelseskort: trekkes tilfeldig. I øvemodus bare kort uten poeng.
+const CARDS = [
+  { t: "Kjør 2 ruter fram!", learn: 1, go: async s => { await drive(sides.indexOf(s), 2); return resolveTile(s); } },
+  { t: "Kast terningen en gang til!", learn: 1, go: async () => true },
+  { t: "Bytt plass med bilen foran deg!", learn: 1, go: async s => {
+      const ahead = sides.filter(x => x !== s && !x.done && x.pos > s.pos).sort((a, b) => a.pos - b.pos)[0];
+      if (!ahead) { if (!LEARN()) { s.stars += 2; renderSide(); } await bannerWait(LEARN() ? "Du er først allerede!" : `Du er først allerede! +${starsTxt(2)}`, 1800); return false; }
+      [s.pos, ahead.pos] = [ahead.pos, s.pos]; placeTokens();
+      await bannerWait(`${esc(s.name)} og ${esc(ahead.name)} bytter plass!`, 1900); return false; } },
+  { t: "Du finner en skatt: +3 stjerner!", go: async s => { s.stars += 3; renderSide(); return false; } },
+  { t: "Bursdagsfest! Alle får 1 stjerne!", go: async () => { sides.forEach(x => x.stars++); renderSide(); return false; } },
+  { t: "Alle klapper for deg!", learn: 1, only: 1, go: async () => false }
+];
+async function surprise(s) {
+  const deck = CARDS.filter(c => LEARN() ? c.learn : !c.only);
+  const c = pick(deck);
+  $("cardGift").innerHTML = ART.svg("gave");
+  $("cardText").textContent = c.t;
+  $("cardDlg").classList.add("open");
+  say(c.t);
+  confetti(60, $("cardGift"));
+  await new Promise(res => { const tm = setTimeout(done, 3200); function done() { clearTimeout(tm); $("cardDlg").classList.remove("open"); res(); } $("cardOk").onclick = done; });
+  return c.go(s);
 }
 function nextTurn() {
   do { turn = (turn + 1) % sides.length; } while (sides[turn].done);
@@ -650,10 +737,14 @@ function renderSide() {
   $("scores").innerHTML = sides.map((x, i) => `<div class="sc${i === turn ? " now" : ""}" style="--sc:${x.color}">
     ${avHTML(x.veh.type === "bus" ? avatarOf(x.name) : x.veh.faces[0])}<span class="nm">${txt(x.name)}</span>
     <span class="prog" title="Rute ${x.pos} av ${LAST()}"><b style="width:${x.pos / LAST() * 100}%"></b></span>
-    <b>${x.stars} ${STAR()}</b>${x.done ? ico("mal") : ""}</div>`).join("");
+    ${LEARN() ? "" : `${tiles.some(t => t.owner === i) ? `<span title="Hus">${houseSVG(x.color)}${tiles.filter(t => t.owner === i).length}</span>` : ""}<b>${x.stars} ${STAR()}</b>`}${x.done ? ico("mal") : ""}</div>`).join("");
 }
-$("legend").innerHTML = Object.values(TYPES).map(T => `<span><b style="--tc:${T.color}">${ART.svg(T.icon)}</b>${T.name}</span>`).join("") +
-  `<span class="diff">Prikkene på ruta: ● lett ●● middels ●●● vanskelig. Riktig svar gir like mange ${STAR()} som ruter du kjørte.</span>`;
+function renderLegend() {
+  $("legend").innerHTML = Object.values(TYPES).map(T => `<span><b style="--tc:${T.color}">${ART.svg(T.icon)}</b>${T.name}</span>`).join("") +
+    (LEARN() ? `<span class="diff">Øvemodus: ingen poeng, bare øving. Prikkene på ruta: ● lett ●● middels ●●● vanskelig.</span>`
+      : `<span class="diff">Før oppgaven velger du: Lett gir 1 ${STAR()}, Vanskelig gir 3 ${STAR()}. Riktig svar på en ledig rute: du bygger et hus, og den som lander på huset ditt gir deg 1 ${STAR()}. Tre riktige på rad: +2 ${STAR()}. Først i mål +5, nr. 2 +3, nr. 3 +1.</span>`);
+}
+renderLegend();
 
 /* ---------- oppgavene ---------- */
 function openChal(type, diff, s) {
@@ -661,7 +752,7 @@ function openChal(type, diff, s) {
   $("chalBadge").style.setProperty("--tc", T.color);
   $("chalBadge").innerHTML = ART.svg(T.icon);
   $("chalTitle").textContent = T.name;
-  $("chalLvl").innerHTML = `${DIFF[diff]} · +${stake} ${STAR()}<br>${member(s) ? `<b>${esc(member(s))}</b> (${esc(s.name)})` : esc(s.name)}`;
+  $("chalLvl").innerHTML = `${DIFF[diff]}${LEARN() ? "" : ` · +${stake} ${STAR()}`}<br>${member(s) ? `<b>${esc(member(s))}</b> (${esc(s.name)})` : esc(s.name)}`;
   $("chalResult").textContent = "";
   hintFn = null; $("hintBtn").disabled = false;
   $("chalDlg").classList.add("open");
@@ -671,7 +762,8 @@ let hintFn = null;
 $("hintBtn").onclick = () => { if (hintFn && hintFn() === false) $("hintBtn").disabled = true; };
 async function closeChal(ok, diff, from) {
   hintFn = null; $("hintBtn").disabled = true;
-  $("chalResult").innerHTML = ok ? `Riktig! +${stake} ${STAR()}` : "Nesten! Neste gang klarer du det!";
+  $("chalResult").innerHTML = ok ? (LEARN() ? pick(["Riktig! Så flink!", "Ja! Bra jobba!", "Supert!"]) : `Riktig! +${stake} ${STAR()}`)
+    : LEARN() ? "Godt forsøk! Vi øver mer." : "Nesten! Neste gang klarer du det!";
   $("chalResult").style.color = ok ? "#1F9E66" : "var(--action)";
   if (ok) confetti(140, from);
   await sleep(ok ? 1700 : 2600);
@@ -950,6 +1042,14 @@ function oddChal(diff) {
 
 /* ---------- slutt ---------- */
 function finish() {
+  if (LEARN()) {
+    $("endTitle").innerHTML = `${ico("pokal")} Alle kom i mål! Bra jobba alle sammen!`;
+    $("endList").innerHTML = sides.map(s => `<li style="--sc:${s.color}"><span class="medal">${ico("medalje")}</span>
+      ${avHTML(s.veh.type === "bus" ? avatarOf(s.name) : s.veh.faces[0])}<span class="nm">${txt(s.name)}</span><b>${ico("stjerne")}</b></li>`).join("");
+    $("endDlg").classList.add("open");
+    confetti(300); setTimeout(() => confetti(200), 700);
+    busy = false; return;
+  }
   const list = sides.slice().sort((a, b) => b.stars - a.stars || a.place - b.place);
   // like mange stjerner = delt plass
   const rank = s => 1 + sides.filter(x => x.stars > s.stars).length;
@@ -1006,6 +1106,14 @@ function openGarage(i, card) {
   card.after($("gpick")); $("gpick").classList.add("open");
 }
 $("modeSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.mode = b.dataset.m; saveSetup(); renderGarage(); });
+function paintPlay() {
+  $("playSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.p === setup.play));
+  $("setupIntro").textContent = LEARN()
+    ? "Øvemodus: kast terningen, kjør bilen og løs oppgaven der du stopper. Ingen poeng og ingen vinner, alle øver og alle kommer i mål. På lag bytter dere på: hver oppgave går til nestemann."
+    : "Konkurranse: kast terningen og løs oppgaven der du stopper. Velg selv om du vil ha en lett oppgave (1 stjerne) eller en vanskelig (3 stjerner). Riktig svar bygger et hus på ruta. Overraskelseskort, bonus for tre riktige på rad og for å komme først i mål. På lag bytter dere på: hver oppgave går til nestemann.";
+}
+$("playSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.play = b.dataset.p; saveSetup(); paintPlay(); });
+paintPlay();
 $("addBtn").onclick = () => {
   if (setup.mode === "players") { if (setup.players.length >= 8) return; const i = setup.players.length;
     setup.players.push({ name: "", type: CAR_TYPES[i % 3][0], color: CAR_COLORS[i % CAR_COLORS.length] }); }
@@ -1018,6 +1126,7 @@ $("startBtn").onclick = () => {
   makeSides();
   if (sides.length < 2) { alert("Det trengs minst 2 spillere eller lag."); return; }
   $("setupDlg").classList.remove("open");
+  renderLegend();
   newGame();
 };
 $("newBtn").onclick = () => { renderGarage(); $("setupDlg").classList.add("open"); };
