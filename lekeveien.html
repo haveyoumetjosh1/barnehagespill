@@ -745,20 +745,17 @@ async function resolveTile(s) {
   }
   if (t.type === "surprise") return drawCard(s);
   const P = t.place, who = member(s) || s.name;
+  let wantBuy = false;
   if (!LEARN()) {
     if (t.owner == null) {
-      // ledig plass: kjøp den for prisen (oppgaven kommer uansett etterpå)
+      // ledig plass: vil du kjøpe, må du først løse oppgaven. Klarer du den, betaler du prisen og plassen er din.
       const can = s.coins >= t.value;
-      say(can ? `${P.name} er ledig. Vil ${who} kjøpe den for ${t.value} mynter?` : `${P.name} koster ${t.value} mynter. Det er ikke nok mynter ennå.`);
+      say(can ? `${P.name} er ledig. Vil ${who} kjøpe den for ${t.value} mynter? Da må du løse oppgaven først.` : `${P.name} koster ${t.value} mynter. Det er ikke nok mynter ennå.`);
       const buy = await ask(P, `${P.name} er ledig!`,
-        can ? `Kjøp for ${coinTxt(t.value)}? Du har ${coinTxt(s.coins)}.` : `Den koster ${coinTxt(t.value)}. Du har bare ${coinTxt(s.coins)}.`,
-        can ? [{ label: `Kjøp!<small>${coinTxt(t.value)}</small>`, cls: "safe", val: true }, { label: "Nei takk", cls: "brave", val: false }]
+        can ? `Kjøp for ${coinTxt(t.value)}? Først løser du oppgaven. Klarer du den, er plassen din. Du har ${coinTxt(s.coins)}.` : `Den koster ${coinTxt(t.value)}. Du har bare ${coinTxt(s.coins)}.`,
+        can ? [{ label: `Kjøp!<small>løs oppgaven, betal ${coinTxt(t.value)}</small>`, cls: "safe", val: true }, { label: "Nei takk", cls: "brave", val: false }]
           : [{ label: "OK", cls: "safe", val: false }]);
-      if (buy) {
-        s.coins -= t.value; t.owner = me; drawHouse(s.pos); renderSide(); paintCenter();
-        confetti(120, $("t" + s.pos)); say(`${s.name} kjøpte ${P.name.toLowerCase()}!`);
-        await bannerWait(`${esc(s.name)} kjøpte ${esc(P.name.toLowerCase())}!`, 1700);
-      }
+      wantBuy = buy;
     } else if (t.owner !== me) {
       // en annens plass: løs en oppgave, eller betal prisen til eieren og hopp over
       const o = sides[t.owner], can = s.coins >= t.value;
@@ -775,8 +772,18 @@ async function resolveTile(s) {
   }
   const ok = await challenge(t.type, t.diff, s);
   s.mi++; // neste oppgave går til nestemann på laget
-  if (LEARN() || !ok) return false;
+  if (LEARN()) return false;
+  if (!ok) {
+    if (wantBuy) { say(`Ikke denne gangen. ${P.name} er fortsatt ledig.`); await bannerWait(`Ikke kjøpt denne gangen. ${esc(P.name)} er fortsatt ledig.`, 1900); }
+    return false;
+  }
   s.coins += stake; renderSide();
+  if (wantBuy && t.owner == null && s.coins >= t.value) {
+    await sleep(500);
+    s.coins -= t.value; t.owner = me; drawHouse(s.pos); renderSide(); paintCenter();
+    confetti(120, $("t" + s.pos)); say(`${s.name} kjøpte ${P.name.toLowerCase()}!`);
+    await bannerWait(`${esc(s.name)} betaler ${coinsHTML(t.value)} og kjøper ${esc(P.name.toLowerCase())}!`, 1900);
+  }
   return false;
 }
 // spør med store knapper. Svarer med val for knappen som ble trykket.
@@ -878,7 +885,7 @@ function renderSide() {
 function renderLegend() {
   $("legend").innerHTML = Object.values(TYPES).map(T => `<span><b style="--tc:${T.color}">${ART.svg(T.icon)}</b>${T.name}</span>`).join("") +
     (LEARN() ? `<span class="diff">Øvemodus: ingen mynter, bare øving. Kjør en runde rundt. Prikkene på ruta: ● lett ●● middels ●●● vanskelig.</span>`
-      : `<span class="diff">Alle starter med ${START_COINS} ${COIN()}. Lander du på en ledig plass, kan du kjøpe den for prisen. På hver plass får du en oppgave: 3 ${COIN()} uten hint, 2 med ett hint, 1 med flere hint. På en annens plass kan du i stedet betale prisen til eieren og hoppe over oppgaven. Rundt START: +${PASS_START} ${COIN()}. Først til ${GOAL} ${COIN()} vinner.</span>`);
+      : `<span class="diff">Alle starter med ${START_COINS} ${COIN()}. Lander du på en ledig plass, kan du kjøpe den: løs oppgaven først, så betaler du prisen. På hver plass får du en oppgave: 3 ${COIN()} uten hint, 2 med ett hint, 1 med flere hint. På en annens plass kan du i stedet betale prisen til eieren og hoppe over oppgaven. Rundt START: +${PASS_START} ${COIN()}. Først til ${GOAL} ${COIN()} vinner.</span>`);
 }
 renderLegend();
 
@@ -1255,7 +1262,7 @@ function paintPlay() {
   $("playSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.p === setup.play));
   $("setupIntro").textContent = LEARN()
     ? "Øvemodus: kjør én runde og løs oppgavene. Ingen mynter og ingen vinner."
-    : "Konkurranse: alle starter med 15 mynter. Kjøp plasser som gården, iskiosken og skobutikken. Der du stopper, får du en oppgave: 3 mynter uten hint, 2 med ett hint og 1 med flere. På en annens plass kan du betale prisen til eieren i stedet for å løse oppgaven. Først til 30 mynter vinner.";
+    : "Konkurranse: alle starter med 15 mynter. Kjøp plasser som gården, iskiosken og skobutikken: løs oppgaven først, så betaler du prisen. Der du stopper, får du en oppgave: 3 mynter uten hint, 2 med ett hint og 1 med flere. På en annens plass kan du betale prisen til eieren i stedet for å løse oppgaven. Først til 30 mynter vinner.";
 }
 $("playSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.play = b.dataset.p; saveSetup(); paintPlay(); });
 paintPlay();
