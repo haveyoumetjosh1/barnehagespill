@@ -691,7 +691,7 @@ const grat = d3.geoGraticule10();
 const TOP = 46; // plass til stripen øverst og knappene nederst
 const R = () => Math.min(W, H - 2 * TOP);
 const worldS = () => R() * .45;
-const maxS = () => R() * 90;
+const maxS = () => R() * 3000; // helt ned på gatenivå
 proj.rotate([-home.ll[0], -30]).scale(1);
 
 function resize() {
@@ -702,6 +702,7 @@ function resize() {
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   bctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   hs.width = bg.width; hs.height = bg.height; hctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  mc.width = bg.width; mc.height = bg.height; mctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   proj.translate([W / 2, H / 2 + TOP / 2]).scale(s0 <= 1 ? worldS() : s0 * worldS() / oldWS);
   bgKey = ""; draw();
 }
@@ -726,6 +727,10 @@ function draw() { if (!frameReq) frameReq = requestAnimationFrame(render); }
    og hentes første gang noen zoomer inn. Fylker og regioner (geoBoundaries) hentes for ett
    land om gangen, bare for land som er i bildet. */
 const hs = document.createElement("canvas"), hctx = hs.getContext("2d");
+const mc = document.createElement("canvas"), mctx = mc.getContext("2d");
+// hvor mye av det detaljerte kartet som vises: 0 langt ute, 1 når vi er helt nær
+const DEEP0 = 12, DEEP1 = 22;
+const deepness = () => Math.max(0, Math.min(1, (proj.scale() / R() - DEEP0) / (DEEP1 - DEEP0)));
 let bgT = 0;
 function bgDirty() { clearTimeout(bgT); bgT = setTimeout(() => { bgKey = ""; draw(); }, 150); }
 // området på kloden som synes nå [vest, sør, øst, nord]
@@ -736,7 +741,7 @@ function viewBox() {
     if (!p || !visible(p)) continue;
     x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
   }
-  const m = .5;
+  const m = Math.min(.5, 40 / proj.scale() * 180 / Math.PI); // ca. 40 piksler ekstra rundt kanten
   return [x0 - m, y0 - m, x1 + m, y1 + m];
 }
 const meets = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
@@ -764,9 +769,22 @@ function loadNature() {
 
 // --- skyggelagt terreng
 const TILES = new Map();
-function tile(z, x, y) {
-  const k = `${z}/${y}/${x}`;
+// to slags kartfliser fra Esri: skyggelagt terreng og et detaljert kart med veier, skog, høydekurver og stedsnavn
+const SRC = {
+  hill: { size: 256, max: 13, url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/${z}/${y}/${x}` },
+  map: { size: 256, max: 18, url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}` }
+};
+function tile(z, x, y, src = "hill") {
+  const k = `${src}/${z}/${y}/${x}`;
   let t = TILES.get(k);
+  if (!t && src === "map") {
+    t = { img: new Image(), ok: false };
+    t.img.crossOrigin = "anonymous";
+    t.img.onload = () => { t.ok = true; bgDirty(); };
+    t.img.src = SRC.map.url(z, x, y);
+    TILES.set(k, t);
+    if (TILES.size > 700) TILES.delete(TILES.keys().next().value);
+  }
   if (!t) {
     t = { img: new Image(), ok: false };
     t.img.crossOrigin = "anonymous";
@@ -781,9 +799,9 @@ function tile(z, x, y) {
       } catch (e) { }
       t.ok = true; bgDirty();
     };
-    t.img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/${k}`;
+    t.img.src = SRC.hill.url(z, x, y);
     TILES.set(k, t);
-    if (TILES.size > 500) TILES.delete(TILES.keys().next().value);
+    if (TILES.size > 700) TILES.delete(TILES.keys().next().value);
   }
   return t;
 }
@@ -791,6 +809,16 @@ const tileLon = (x, N) => x / N * 360 - 180;
 const tileLat = (y, N) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
 const lonTile = (lon, N) => Math.floor((lon + 180) / 360 * N);
 const latTile = (lat, N) => { const r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N); };
+// matrisen som flytter punktene s0,s1,s2 til d0,d1,d2
+function aff(s0, s1, s2, d0, d1, d2) {
+  const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+  if (!den) return null;
+  const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
+  const b = ((d1[1] - d0[1]) * (s2[1] - s0[1]) - (d2[1] - d0[1]) * (s1[1] - s0[1])) / den;
+  const c = ((d2[0] - d0[0]) * (s1[0] - s0[0]) - (d1[0] - d0[0]) * (s2[0] - s0[0])) / den;
+  const d = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
+  return [a, b, c, d, d0[0] - a * s0[0] - c * s0[1], d0[1] - b * s0[0] - d * s0[1]];
+}
 // tegn en trekant av flisa: bildet strekkes slik at hjørnene s0,s1,s2 havner i d0,d1,d2
 function tri(c, img, s0, s1, s2, d0, d1, d2) {
   const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
@@ -809,32 +837,49 @@ function tri(c, img, s0, s1, s2, d0, d1, d2) {
   c.drawImage(img, 0, 0);
   c.restore();
 }
-function paintHillshade(vb) {
-  const s = proj.scale(), dpr = cv.width / W, lat = Math.max(-80, Math.min(80, (vb[1] + vb[3]) / 2));
-  let z = Math.round(Math.log2(s * dpr * 2 * Math.PI * Math.cos(lat * Math.PI / 180) / 256));
-  z = Math.max(3, Math.min(13, z));
+function paintHillshade(vb) { return paintTiles(hctx, "hill", vb); }
+function paintTiles(c, src, vb) {
+  const S = SRC[src].size, s = proj.scale(), dpr = cv.width / W, lat = Math.max(-80, Math.min(80, (vb[1] + vb[3]) / 2));
+  let z = Math.round(Math.log2(s * dpr * 2 * Math.PI * Math.cos(lat * Math.PI / 180) / S));
+  z = Math.max(3, Math.min(SRC[src].max, z));
   let N, xs, xe, ys, ye;
   for (;;) {
     N = 2 ** z; xs = lonTile(vb[0], N); xe = lonTile(vb[2], N); ys = latTile(vb[3], N); ye = latTile(vb[1], N);
-    if ((xe - xs + 1) * (ye - ys + 1) <= 90 || z <= 3) break;
+    if ((xe - xs + 1) * (ye - ys + 1) <= (src === "map" ? 170 : 90) || z <= 3) break;
     z--;
   }
-  hctx.clearRect(0, 0, W, H);
+  c.clearRect(0, 0, W, H);
   let any = false;
-  const n = z < 6 ? 6 : 3;
+  const n = z < 6 ? 6 : z < 9 ? 3 : 1;
   for (let y = Math.max(0, ys); y <= Math.min(N - 1, ye); y++) for (let x = xs; x <= xe; x++) {
-    const xx = ((x % N) + N) % N, t = tile(z, xx, y);
-    if (!t.ok) continue;
+    const xx = ((x % N) + N) % N;
+    let t = tile(z, xx, y, src), img = t.ok ? t.img : null, sub = null;
+    if (!img) { // mens flisa lastes: bruk en forstørret bit av flisa ett nivå opp, om den finnes
+      const up = TILES.get(`${src}/${z - 1}/${y >> 1}/${xx >> 1}`);
+      if (up && up.ok) { img = up.img; sub = [(xx & 1) * up.img.width / 2, (y & 1) * up.img.height / 2, up.img.width / 2]; }
+    }
+    if (!img) continue;
     any = true;
     const g = [];
     for (let j = 0; j <= n; j++) { const row = []; for (let i = 0; i <= n; i++) { const ll = [tileLon(x + i / n, N), tileLat(y + j / n, N)]; row.push(visible(ll) ? proj(ll) : null); } g.push(row); }
-    const ds = 256 / n;
+    const full = sub ? sub[2] : img.width, ox = sub ? sub[0] : 0, oy = sub ? sub[1] : 0, ds = full / n;
+    if (n === 1) { // nær nok til at flisa er flat: tegn hele flisa uten trekanter (ingen sømmer)
+      const p00 = g[0][0], p10 = g[0][1], p01 = g[1][0];
+      if (!p00 || !p10 || !p01) continue;
+      const M = aff([ox, oy], [ox + full, oy], [ox, oy + full], p00, p10, p01);
+      if (!M) continue;
+      c.save(); c.transform(...M);
+      const pad = .7 * full / Math.max(1, Math.hypot(p10[0] - p00[0], p10[1] - p00[1])) * 1.5;
+      c.drawImage(img, ox, oy, full, full, ox - pad, oy - pad, full + 2 * pad, full + 2 * pad);
+      c.restore();
+      continue;
+    }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const p00 = g[j][i], p10 = g[j][i + 1], p01 = g[j + 1][i], p11 = g[j + 1][i + 1];
       if (!p00 || !p10 || !p01 || !p11) continue;
-      const sx = i * ds, sy = j * ds;
-      tri(hctx, t.img, [sx, sy], [sx + ds, sy], [sx, sy + ds], p00, p10, p01);
-      tri(hctx, t.img, [sx + ds, sy], [sx + ds, sy + ds], [sx, sy + ds], p10, p11, p01);
+      const sx = ox + i * ds, sy = oy + j * ds;
+      tri(c, img, [sx, sy], [sx + ds, sy], [sx, sy + ds], p00, p10, p01);
+      tri(c, img, [sx + ds, sy], [sx + ds, sy + ds], [sx, sy + ds], p10, p11, p01);
     }
   }
   return any;
@@ -960,8 +1005,13 @@ function paintGlobe(G) {
   bctx.beginPath(); bpath(G.land); bctx.fillStyle = "#B5DD8C"; bctx.fill();
   bctx.beginPath(); bpath(G.norway); bctx.fillStyle = "#F6C453"; bctx.fill();
   // nær nok: fjell og daler (skyggelagt terreng), isbreer, innsjøer, elver og fylker/regioner
-  const det = G === FULL && proj.scale() > R() * 1.8;
-  if (det) paintTerrain(G);
+  const det = G === FULL && proj.scale() > R() * 1.8, deep = deepness();
+  if (det && deep < 1) paintTerrain(G);
+  if (det && deep < 1) paintWater(G);
+  // helt nær: detaljert kart med veier, skog, hus og stedsnavn glir inn (også mens kartet flyttes)
+  if (deep > 0 && paintTiles(mctx, "map", viewBox())) {
+    bctx.save(); bctx.globalAlpha = deep; bctx.drawImage(mc, 0, 0, W, H); bctx.restore();
+  }
   // reisemålet fargelegges: byen eller kommunen i elevens farge, bare på land
   for (const r of routes()) {
     const on = isSel(r.key), faded = sel.length && !on;
@@ -972,12 +1022,13 @@ function paintGlobe(G) {
       bctx.save();
       if (land) { bctx.beginPath(); bpath(land); bctx.clip(); }
       bctx.beginPath(); bpath(g);
-      bctx.globalAlpha = faded ? .3 : on ? .75 : .6; bctx.fillStyle = r.color; bctx.fill();
+      bctx.globalAlpha = (faded ? .3 : on ? .75 : .6) * (1 - deep * .55); bctx.fillStyle = r.color; bctx.fill();
       bctx.restore();
     }
   }
-  if (det) paintWater(G);
+  bctx.globalAlpha = 1 - deep * .7;
   bctx.beginPath(); bpath(G.borders); bctx.strokeStyle = "rgba(255,255,255,.95)"; bctx.lineWidth = zoomed ? 1.6 : 1; bctx.stroke();
+  bctx.globalAlpha = 1;
   bctx.beginPath(); bpath({ type: "Sphere" }); bctx.strokeStyle = "rgba(255,255,255,.5)"; bctx.lineWidth = 2; bctx.stroke();
 }
 // del av en etappe: punktene fram til andelen f av lengden
@@ -1037,14 +1088,15 @@ function render(now) {
   if (flight) stepFlight(now);
   const moving = !!flight || dragging || now - lastWheel < 180;
   const r0 = proj.rotate(), s = proj.scale();
-  const key = `${r0[0].toFixed(4)},${r0[1].toFixed(4)},${s.toFixed(3)},${W},${H},${moving},${sel.join("|")},${trips.map(t => t.id).join(",")}`;
+  const key = `${r0[0].toFixed(7)},${r0[1].toFixed(7)},${s.toFixed(3)},${W},${H},${moving},${sel.join("|")},${trips.map(t => t.id).join(",")}`;
   if (key !== bgKey) { paintGlobe(moving ? FAST : FULL); bgKey = key; }
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(bg, 0, 0, W, H);
 
-  if (s > R() * 1.8 && !moving) drawPeaks(s);
+  const deepNow = deepness();
+  if (s > R() * 1.8 && !moving && deepNow < .5) drawPeaks(s);
   // byer i Norge når vi er nær nok
-  if (s > R() * 2.2) {
+  if (s > R() * 2.2 && deepNow < .5) {
     const near = s > R() * 6;
     ALLPLACES.filter(p => p.no && (p.big || near)).forEach(p => {
       if (!visible(p.ll)) return;
@@ -1129,7 +1181,7 @@ function render(now) {
   if (picked && tempMark && visible(tempMark)) { const [x, y] = proj(tempMark); pin(x, y, "#1E2A4A", 1); }
   if (s > R() * 1.8) { // kilder for kartet
     ctx.font = `12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillStyle = "rgba(30,42,74,.6)";
-    ctx.fillText("Terreng: Esri. Fylker og regioner: geoBoundaries. Elver, innsjøer, isbreer og fjell: Natural Earth", W / 2, H - 6);
+    ctx.fillText(deepNow > 0 ? "Kart: Esri, HERE, Garmin, USGS og OpenStreetMap-bidragsytere" : "Terreng: Esri. Fylker og regioner: geoBoundaries. Elver, innsjøer, isbreer og fjell: Natural Earth", W / 2, H - 6);
   }
   if (flight || animating) draw();
 }
@@ -1250,15 +1302,32 @@ function go(v) { const [c, s] = VIEWS[v](); flyTo(c, s); markView(v); }
 function markView(v) { $("views").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
 $("views").querySelectorAll("button").forEach(b => b.onclick = () => go(b.dataset.v));
 // knappene glir, hjulet zoomer direkte
-const zoomBy = (k, smooth) => {
+// zoom: knappene glir mot midten, hjulet og styreflaten zoomer mot stedet under pekeren
+const zoomBy = (k, smooth, at) => {
   const s1 = Math.max(worldS() * .7, Math.min(maxS(), proj.scale() * k));
   markView(null);
   if (smooth) { flyTo(center(), s1); return; }
-  flight = null; proj.scale(s1); lastWheel = performance.now(); draw(); setTimeout(draw, 200);
+  flight = null;
+  const under = at && proj.invert(at);
+  proj.scale(s1);
+  for (let i = 0; i < 3 && under && visible(under); i++) { // hold stedet under pekeren i ro
+    const q = proj(under), T = proj.translate();
+    if (Math.hypot(q[0] - at[0], q[1] - at[1]) < .3) break;
+    const c = proj.invert([T[0] + q[0] - at[0], T[1] + q[1] - at[1]]);
+    if (!c || !isFinite(c[0])) break;
+    proj.rotate([-c[0], -c[1]]);
+  }
+  lastWheel = performance.now(); draw(); setTimeout(draw, 200);
 };
 $("zin").onclick = () => zoomBy(1.6, true);
 $("zout").onclick = () => zoomBy(1 / 1.6, true);
-cv.addEventListener("wheel", ev => { ev.preventDefault(); zoomBy(Math.exp(-ev.deltaY * .0015)); }, { passive: false });
+cv.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  // styreflate: knip (ctrl + hjul) gir små tall, så de forsterkes; mus med linjer regnes om til piksler
+  const dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
+  const speed = ev.ctrlKey ? .012 : .0025;
+  zoomBy(Math.exp(-Math.max(-300, Math.min(300, dy)) * speed), false, pt(ev));
+}, { passive: false });
 
 // dra for å snu kloden, klikk for å velge
 const pt = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height]; };
@@ -1270,7 +1339,9 @@ cv.addEventListener("pointermove", ev => {
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
   drag.moved = true; dragging = true; cv.classList.add("dragging"); markView(null);
   const k = 180 / Math.PI / proj.scale();
-  proj.rotate([drag.r[0] + dx * k, Math.max(-85, Math.min(85, drag.r[1] - dy * k)), 0]); draw();
+  // langt nord er lengdegradene smalere: del på cos(breddegrad) så kartet følger fingeren
+  const lat = -drag.r[1] * Math.PI / 180, kx = k / Math.max(.2, Math.cos(lat));
+  proj.rotate([drag.r[0] + dx * kx, Math.max(-85, Math.min(85, drag.r[1] - dy * k)), 0]); draw();
 });
 cv.addEventListener("pointerup", ev => {
   if (!drag) return;
