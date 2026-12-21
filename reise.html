@@ -701,6 +701,7 @@ function resize() {
   cv.width = bg.width = Math.round(W * dpr); cv.height = bg.height = Math.round(H * dpr);
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   bctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  hs.width = bg.width; hs.height = bg.height; hctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   proj.translate([W / 2, H / 2 + TOP / 2]).scale(s0 <= 1 ? worldS() : s0 * worldS() / oldWS);
   bgKey = ""; draw();
 }
@@ -719,6 +720,231 @@ function pill(text, x, y, bg, fg, size, bold = true) {
 let frameReq = 0, bgKey = "", flight = null, dragging = false, lastWheel = 0;
 const ANIM = 1500;
 function draw() { if (!frameReq) frameReq = requestAnimationFrame(render); }
+/* ---------- terreng, elver, innsjøer, isbreer, fjell og fylker når vi zoomer inn ----------
+   Skyggelagt terreng kommer som kartfliser (Esri World Hillshade) og bøyes inn på kloden
+   bit for bit. Elver, innsjøer, isbreer og fjelltopper (Natural Earth) ligger i mappen kart/
+   og hentes første gang noen zoomer inn. Fylker og regioner (geoBoundaries) hentes for ett
+   land om gangen, bare for land som er i bildet. */
+const hs = document.createElement("canvas"), hctx = hs.getContext("2d");
+let bgT = 0;
+function bgDirty() { clearTimeout(bgT); bgT = setTimeout(() => { bgKey = ""; draw(); }, 150); }
+// området på kloden som synes nå [vest, sør, øst, nord]
+function viewBox() {
+  let x0 = 180, x1 = -180, y0 = 90, y1 = -90;
+  for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+    const p = proj.invert([W * i / 10, H * j / 10]);
+    if (!p || !visible(p)) continue;
+    x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+  }
+  const m = .5;
+  return [x0 - m, y0 - m, x1 + m, y1 + m];
+}
+const meets = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+function bboxOf(flat) {
+  let x0 = 180, x1 = -180, y0 = 90, y1 = -90;
+  for (let i = 0; i < flat.length; i += 2) { const x = flat[i], y = flat[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [x0, y0, x1, y1];
+}
+const pairs = flat => { const o = []; for (let i = 0; i < flat.length; i += 2) o.push([flat[i], flat[i + 1]]); return o; };
+
+// --- naturdata fra mappen kart/
+const NAT = { elver: null, innsjoer: null, isbreer: null, fjell: null };
+let natAsked = false;
+function loadNature() {
+  if (natAsked) return; natAsked = true;
+  const prep = {
+    elver: d => d.map(([rank, f]) => ({ rank, bb: bboxOf(f), g: { type: "LineString", coordinates: pairs(f) } })),
+    innsjoer: d => d.map(([rank, P]) => ({ rank, bb: bboxOf(P[0]), g: rewind({ type: "Polygon", coordinates: P.map(pairs) }) })),
+    isbreer: d => d.map(P => ({ bb: bboxOf(P[0]), g: rewind({ type: "Polygon", coordinates: P.map(pairs) }) })),
+    fjell: d => d.map(([n, h, x, y, rank]) => ({ n, h, ll: [x, y], rank }))
+  };
+  for (const k of Object.keys(NAT))
+    fetch(`kart/${k}.json`).then(r => r.json()).then(d => { NAT[k] = prep[k](d); bgDirty(); }).catch(() => {});
+}
+
+// --- skyggelagt terreng
+const TILES = new Map();
+function tile(z, x, y) {
+  const k = `${z}/${y}/${x}`;
+  let t = TILES.get(k);
+  if (!t) {
+    t = { img: new Image(), ok: false };
+    t.img.crossOrigin = "anonymous";
+    // flisene er svært lyse: strekk gråtonene så fjell og daler synes (hvitt = ingen skygge)
+    t.img.onload = () => {
+      try {
+        const c = document.createElement("canvas"); c.width = c.height = 256;
+        const g = c.getContext("2d"); g.drawImage(t.img, 0, 0);
+        const im = g.getImageData(0, 0, 256, 256), d = im.data;
+        for (let i = 0; i < d.length; i += 4) { const v = Math.max(0, Math.min(255, (d[i] - 150) * 255 / 96)); d[i] = v * .92 + 20; d[i + 1] = v * .9 + 16; d[i + 2] = v * .85 + 22; }
+        g.putImageData(im, 0, 0); t.img = c;
+      } catch (e) { }
+      t.ok = true; bgDirty();
+    };
+    t.img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/${k}`;
+    TILES.set(k, t);
+    if (TILES.size > 500) TILES.delete(TILES.keys().next().value);
+  }
+  return t;
+}
+const tileLon = (x, N) => x / N * 360 - 180;
+const tileLat = (y, N) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
+const lonTile = (lon, N) => Math.floor((lon + 180) / 360 * N);
+const latTile = (lat, N) => { const r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N); };
+// tegn en trekant av flisa: bildet strekkes slik at hjørnene s0,s1,s2 havner i d0,d1,d2
+function tri(c, img, s0, s1, s2, d0, d1, d2) {
+  const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+  if (!den) return;
+  const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
+  const b = ((d1[1] - d0[1]) * (s2[1] - s0[1]) - (d2[1] - d0[1]) * (s1[1] - s0[1])) / den;
+  const cc = ((d2[0] - d0[0]) * (s1[0] - s0[0]) - (d1[0] - d0[0]) * (s2[0] - s0[0])) / den;
+  const dd = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
+  const e = d0[0] - a * s0[0] - cc * s0[1], f = d0[1] - b * s0[0] - dd * s0[1];
+  // litt større trekant, så det ikke blir sprekker mellom bitene
+  const mx = (d0[0] + d1[0] + d2[0]) / 3, my = (d0[1] + d1[1] + d2[1]) / 3, grow = p => { const dx = p[0] - mx, dy = p[1] - my, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * .8, p[1] + dy / l * .8]; };
+  const [g0, g1, g2] = [grow(d0), grow(d1), grow(d2)];
+  c.save();
+  c.beginPath(); c.moveTo(g0[0], g0[1]); c.lineTo(g1[0], g1[1]); c.lineTo(g2[0], g2[1]); c.closePath(); c.clip();
+  c.transform(a, b, cc, dd, e, f);
+  c.drawImage(img, 0, 0);
+  c.restore();
+}
+function paintHillshade(vb) {
+  const s = proj.scale(), dpr = cv.width / W, lat = Math.max(-80, Math.min(80, (vb[1] + vb[3]) / 2));
+  let z = Math.round(Math.log2(s * dpr * 2 * Math.PI * Math.cos(lat * Math.PI / 180) / 256));
+  z = Math.max(3, Math.min(13, z));
+  let N, xs, xe, ys, ye;
+  for (;;) {
+    N = 2 ** z; xs = lonTile(vb[0], N); xe = lonTile(vb[2], N); ys = latTile(vb[3], N); ye = latTile(vb[1], N);
+    if ((xe - xs + 1) * (ye - ys + 1) <= 90 || z <= 3) break;
+    z--;
+  }
+  hctx.clearRect(0, 0, W, H);
+  let any = false;
+  const n = z < 6 ? 6 : 3;
+  for (let y = Math.max(0, ys); y <= Math.min(N - 1, ye); y++) for (let x = xs; x <= xe; x++) {
+    const xx = ((x % N) + N) % N, t = tile(z, xx, y);
+    if (!t.ok) continue;
+    any = true;
+    const g = [];
+    for (let j = 0; j <= n; j++) { const row = []; for (let i = 0; i <= n; i++) { const ll = [tileLon(x + i / n, N), tileLat(y + j / n, N)]; row.push(visible(ll) ? proj(ll) : null); } g.push(row); }
+    const ds = 256 / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const p00 = g[j][i], p10 = g[j][i + 1], p01 = g[j + 1][i], p11 = g[j + 1][i + 1];
+      if (!p00 || !p10 || !p01 || !p11) continue;
+      const sx = i * ds, sy = j * ds;
+      tri(hctx, t.img, [sx, sy], [sx + ds, sy], [sx, sy + ds], p00, p10, p01);
+      tri(hctx, t.img, [sx + ds, sy], [sx + ds, sy + ds], [sx, sy + ds], p10, p11, p01);
+    }
+  }
+  return any;
+}
+function paintTerrain(G) {
+  loadNature();
+  const vb = viewBox();
+  if (paintHillshade(vb)) {
+    bctx.save();
+    bctx.beginPath(); bpath(G.land); bctx.clip();
+    bctx.globalCompositeOperation = "multiply"; bctx.globalAlpha = .75;
+    bctx.drawImage(hs, 0, 0, W, H);
+    bctx.restore();
+  }
+  if (NAT.isbreer) {
+    bctx.beginPath();
+    for (const f of NAT.isbreer) if (meets(f.bb, vb)) bpath(f.g);
+    bctx.fillStyle = "rgba(255,255,255,.85)"; bctx.fill();
+  }
+}
+// --- fylker og regioner (geoBoundaries), ett land om gangen
+const ISO = Object.fromEntries("4:AFG,8:ALB,10:ATA,12:DZA,16:ASM,20:AND,24:AGO,28:ATG,31:AZE,32:ARG,36:AUS,40:AUT,44:BHS,48:BHR,50:BGD,51:ARM,52:BRB,56:BEL,60:BMU,64:BTN,68:BOL,70:BIH,72:BWA,74:BVT,76:BRA,84:BLZ,86:IOT,90:SLB,92:VGB,96:BRN,100:BGR,104:MMR,108:BDI,112:BLR,116:KHM,120:CMR,124:CAN,132:CPV,136:CYM,140:CAF,144:LKA,148:TCD,152:CHL,156:CHN,158:TWN,162:CXR,166:CCK,170:COL,174:COM,175:MYT,178:COG,180:COD,184:COK,188:CRI,191:HRV,192:CUB,196:CYP,203:CZE,204:BEN,208:DNK,212:DMA,214:DOM,218:ECU,222:SLV,226:GNQ,231:ETH,232:ERI,233:EST,234:FRO,238:FLK,239:SGS,242:FJI,246:FIN,248:ALA,250:FRA,254:GUF,258:PYF,260:ATF,262:DJI,266:GAB,268:GEO,270:GMB,275:PSE,276:DEU,288:GHA,292:GIB,296:KIR,300:GRC,304:GRL,308:GRD,312:GLP,316:GUM,320:GTM,324:GIN,328:GUY,332:HTI,334:HMD,336:VAT,340:HND,344:HKG,348:HUN,352:ISL,356:IND,360:IDN,364:IRN,368:IRQ,372:IRL,376:ISR,380:ITA,384:CIV,388:JAM,392:JPN,398:KAZ,400:JOR,404:KEN,408:PRK,410:KOR,414:KWT,417:KGZ,418:LAO,422:LBN,426:LSO,428:LVA,430:LBR,434:LBY,438:LIE,440:LTU,442:LUX,446:MAC,450:MDG,454:MWI,458:MYS,462:MDV,466:MLI,470:MLT,474:MTQ,478:MRT,480:MUS,484:MEX,492:MCO,496:MNG,498:MDA,499:MNE,500:MSR,504:MAR,508:MOZ,512:OMN,516:NAM,520:NRU,524:NPL,528:NLD,531:CUW,533:ABW,534:SXM,535:BES,540:NCL,548:VUT,554:NZL,558:NIC,562:NER,566:NGA,570:NIU,574:NFK,578:NOR,580:MNP,581:UMI,583:FSM,584:MHL,585:PLW,586:PAK,591:PAN,598:PNG,600:PRY,604:PER,608:PHL,612:PCN,616:POL,620:PRT,624:GNB,626:TLS,630:PRI,634:QAT,638:REU,642:ROU,643:RUS,646:RWA,652:BLM,654:SHN,659:KNA,660:AIA,662:LCA,663:MAF,666:SPM,670:VCT,674:SMR,678:STP,682:SAU,686:SEN,688:SRB,690:SYC,694:SLE,702:SGP,703:SVK,704:VNM,705:SVN,706:SOM,710:ZAF,716:ZWE,724:ESP,728:SSD,729:SDN,732:ESH,740:SUR,744:SJM,748:SWZ,752:SWE,756:CHE,760:SYR,762:TJK,764:THA,768:TGO,772:TKL,776:TON,780:TTO,784:ARE,788:TUN,792:TUR,795:TKM,796:TCA,798:TUV,800:UGA,804:UKR,807:MKD,818:EGY,826:GBR,831:GGY,832:JEY,833:IMN,834:TZA,840:USA,850:VIR,854:BFA,858:URY,860:UZB,862:VEN,876:WLF,882:WSM,887:YEM,894:ZMB".split(",").map(p => p.split(":")));
+const ADM = new Map();
+function admOf(iso) {
+  if (ADM.has(iso)) return ADM.get(iso);
+  ADM.set(iso, null);
+  fetch(`https://www.geoboundaries.org/api/current/gbOpen/${iso}/ADM1/`).then(r => r.json())
+    .then(m => fetch(m.simplifiedGeometryGeoJSON)).then(r => r.json())
+    .then(gj => {
+      // bare grensene mellom fylkene: kanter som to fylker deler (ikke kysten)
+      const rings = [], cnt = new Map(), K = p => p[0].toFixed(5) + "," + p[1].toFixed(5);
+      const E = (a, b) => { const x = K(a), y = K(b); return x < y ? x + "|" + y : y + "|" + x; };
+      for (const ft of gj.features || []) {
+        const g = ft.geometry; if (!g) continue;
+        const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+        for (const p of polys) for (const r of p) { rings.push(r); for (let i = 1; i < r.length; i++) { const e = E(r[i - 1], r[i]); cnt.set(e, (cnt.get(e) || 0) + 1); } }
+      }
+      const lines = [];
+      for (const r of rings) {
+        let cur = null;
+        for (let i = 1; i < r.length; i++) {
+          if (cnt.get(E(r[i - 1], r[i])) > 1) { if (!cur) { cur = [r[i - 1]]; lines.push(cur); } cur.push(r[i]); }
+          else cur = null;
+        }
+      }
+      ADM.set(iso, { type: "MultiLineString", coordinates: lines }); bgDirty();
+    }).catch(() => {});
+  return null;
+}
+function paintWater(G) {
+  const vb = viewBox(), k = proj.scale() / R();
+  const maxRank = k < 3 ? 5 : k < 6 ? 7 : k < 12 ? 9 : 12;
+  if (NAT.innsjoer) {
+    bctx.beginPath();
+    for (const f of NAT.innsjoer) if (f.rank <= maxRank + 1 && meets(f.bb, vb)) bpath(f.g);
+    bctx.fillStyle = "#7CC3EA"; bctx.fill();
+    bctx.strokeStyle = "#5AAEE0"; bctx.lineWidth = .8; bctx.stroke();
+  }
+  if (NAT.elver) {
+    bctx.lineCap = "round"; bctx.lineJoin = "round"; bctx.strokeStyle = "#4A9FD8";
+    for (const [lo, hi, lw] of [[0, 4, 2.4], [5, 7, 1.6], [8, 99, 1.1]]) {
+      if (lo > maxRank) continue;
+      bctx.beginPath();
+      for (const f of NAT.elver) if (f.rank >= lo && f.rank <= Math.min(hi, maxRank) && meets(f.bb, vb)) bpath(f.g);
+      bctx.lineWidth = lw * (k > 6 ? 1.3 : 1); bctx.stroke();
+    }
+  }
+  // fylker og regioner for landene i bildet
+  if (k > 2.2) {
+    G.cbb = G.cbb || new Map();
+    const shown = [];
+    for (const c of G.countries) {
+      if (!G.cbb.has(c)) { const b = d3.geoBounds(c); G.cbb.set(c, b[0][0] > b[1][0] ? [-180, b[0][1], 180, b[1][1]] : [b[0][0], b[0][1], b[1][0], b[1][1]]); }
+      if (meets(G.cbb.get(c), vb)) shown.push(c);
+    }
+    if (shown.length <= 8) {
+      bctx.save();
+      const lw = k > 6 ? 2.2 : 1.7;
+      for (const c of shown) {
+        const iso = ISO[String(+c.id)], lines = iso && admOf(iso);
+        if (!lines) continue;
+        bctx.save(); bctx.beginPath(); bpath(c); bctx.clip(); // bare inne i landet
+        bctx.beginPath(); bpath(lines);
+        bctx.setLineDash([]); bctx.strokeStyle = "rgba(255,255,255,.8)"; bctx.lineWidth = lw + 2.4; bctx.stroke();
+        bctx.setLineDash([8, 5]); bctx.strokeStyle = "rgba(90,55,20,.9)"; bctx.lineWidth = lw; bctx.stroke();
+        bctx.restore();
+      }
+      bctx.restore();
+    }
+  }
+}
+// fjelltopper: liten trekant med navn og høyde
+function drawPeaks(s) {
+  if (!NAT.fjell) return;
+  const k = s / R(), maxRank = k < 3 ? 3 : k < 6 ? 6 : 10, vb = viewBox(), taken = [];
+  for (const p of NAT.fjell.filter(p => p.rank <= maxRank).sort((a, b) => b.h - a.h)) {
+    const [lon, lat] = p.ll;
+    if (lon < vb[0] || lon > vb[2] || lat < vb[1] || lat > vb[3] || !visible(p.ll)) continue;
+    const [x, y] = proj(p.ll);
+    if (taken.some(([a, b]) => Math.abs(a - x) < 120 && Math.abs(b - y) < 34)) continue;
+    taken.push([x, y]);
+    ctx.fillStyle = "#7A5A3A"; ctx.beginPath(); ctx.moveTo(x - 8, y + 5); ctx.lineTo(x, y - 8); ctx.lineTo(x + 8, y + 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(x - 3.2, y - 3); ctx.lineTo(x, y - 8); ctx.lineTo(x + 3.2, y - 3); ctx.closePath(); ctx.fill();
+    ctx.font = `bold 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const label = `${p.n}${p.h ? ` ${p.h} m` : ""}`;
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.strokeText(label, x, y + 7);
+    ctx.fillStyle = "#5A3E24"; ctx.fillText(label, x, y + 7);
+  }
+}
+
 // landet et punkt ligger i (huskes per kart)
 function countryOf(ll, G) {
   const k = omrKey(ll);
@@ -733,6 +959,9 @@ function paintGlobe(G) {
   bctx.beginPath(); bpath(grat); bctx.strokeStyle = "rgba(255,255,255,.28)"; bctx.lineWidth = 1; bctx.stroke();
   bctx.beginPath(); bpath(G.land); bctx.fillStyle = "#B5DD8C"; bctx.fill();
   bctx.beginPath(); bpath(G.norway); bctx.fillStyle = "#F6C453"; bctx.fill();
+  // nær nok: fjell og daler (skyggelagt terreng), isbreer, innsjøer, elver og fylker/regioner
+  const det = G === FULL && proj.scale() > R() * 1.8;
+  if (det) paintTerrain(G);
   // reisemålet fargelegges: byen eller kommunen i elevens farge, bare på land
   for (const r of routes()) {
     const on = isSel(r.key), faded = sel.length && !on;
@@ -747,6 +976,7 @@ function paintGlobe(G) {
       bctx.restore();
     }
   }
+  if (det) paintWater(G);
   bctx.beginPath(); bpath(G.borders); bctx.strokeStyle = "rgba(255,255,255,.95)"; bctx.lineWidth = zoomed ? 1.6 : 1; bctx.stroke();
   bctx.beginPath(); bpath({ type: "Sphere" }); bctx.strokeStyle = "rgba(255,255,255,.5)"; bctx.lineWidth = 2; bctx.stroke();
 }
@@ -812,6 +1042,7 @@ function render(now) {
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(bg, 0, 0, W, H);
 
+  if (s > R() * 1.8 && !moving) drawPeaks(s);
   // byer i Norge når vi er nær nok
   if (s > R() * 2.2) {
     const near = s > R() * 6;
@@ -864,54 +1095,42 @@ function render(now) {
     });
   }
   pinPos.clear();
-  for (const g of clusters(items, 30)) {
-    if (g.length < 2) continue;
-    const cx = d3.mean(g, d => d.x), cy = d3.mean(g, d => d.y), ROW = 5;
-    for (let row = 0; row * ROW < g.length; row++) {
-      const part = g.slice(row * ROW, row * ROW + ROW), tot = d3.sum(part, d => d.w + 8);
-      let x0 = cx - tot / 2;
-      part.forEach(d => { d.px = x0 + (d.w + 8) / 2; d.py = cy - 22 - row * 74; x0 += d.w + 8; });
+  // nålene står alltid på riktig sted. Bare navnelappene flyttes oppover når de ville ligget oppå hverandre.
+  items.sort((a, b) => a.on - b.on || b.y - a.y);
+  const lab = items.filter(d => d.label).map(d => ({ d, x: d.x, y: d.y - (d.on ? 50 : 42), w: d.w / 2 + 3, h: d.size * .75 + 3 }));
+  const placed = [];
+  for (const L of lab.sort((a, b) => b.d.on - a.d.on || b.y - a.y)) {
+    for (let tries = 0; tries < 12; tries++) {
+      const hit = placed.find(P => Math.abs(P.x - L.x) < P.w + L.w && Math.abs(P.y - L.y) < P.h + L.h);
+      if (!hit) break;
+      L.y = hit.y - hit.h - L.h - 2;
     }
-  }
-  // det som fortsatt overlapper (nål med navn, og huset hjemme), skyves fra hverandre
-  const boxes = items.map(d => ({ d, w: d.w / 2 + 3, up: d.label ? (d.on ? 64 : 56) : (d.on ? 46 : 38), dn: 3 }));
-  if (visible(home.ll)) { const [hx, hy] = proj(home.ll); boxes.push({ fixed: true, x: hx, y: hy, w: 34, up: 18, dn: 40 }); }
-  const bx = b => b.fixed ? b.x : b.d.px, by = b => b.fixed ? b.y : b.d.py;
-  for (let it = 0; it < 40; it++) {
-    let moved = false;
-    for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
-      const A = boxes[a], Bb = boxes[b];
-      if (A.fixed && Bb.fixed) continue;
-      const ox = Math.min(bx(A) + A.w, bx(Bb) + Bb.w) - Math.max(bx(A) - A.w, bx(Bb) - Bb.w);
-      const oy = Math.min(by(A) + A.dn, by(Bb) + Bb.dn) - Math.max(by(A) - A.up, by(Bb) - Bb.up);
-      if (ox <= 0 || oy <= 0) continue;
-      moved = true;
-      const share = A.fixed || Bb.fixed ? 1 : .5, mv = (b2, k) => { if (!b2.fixed) { if (ox < oy) b2.d.px += k * (ox * share + .5); else b2.d.py += k * (oy * share + .5); } };
-      const sA = ox < oy ? Math.sign(bx(A) - bx(Bb)) || -1 : Math.sign(by(A) - by(Bb)) || -1;
-      mv(A, sA); mv(Bb, -sA);
-    }
-    if (!moved) break;
-  }
-  for (const d of items) { // strek fra stedet til nålen som er flyttet
-    if (Math.hypot(d.px - d.x, d.py - d.y) < 3) continue;
-    ctx.globalAlpha = d.faded ? .45 : 1;
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.px, d.py); ctx.stroke();
-    ctx.strokeStyle = d.r.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.px, d.py); ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(d.x, d.y, 6, 0, 7); ctx.fill();
-    ctx.fillStyle = d.r.color; ctx.beginPath(); ctx.arc(d.x, d.y, 4, 0, 7); ctx.fill();
+    placed.push(L); L.d.ly = L.y;
   }
   for (const d of items) {
-    ctx.globalAlpha = d.faded ? .45 : 1;
-    pin(d.px, d.py, d.r.color, d.on ? 1.25 : 1, d.num);
-    if (d.last) pill(d.label, d.px, d.py - (d.on ? 50 : 42), d.r.color, "#fff", d.size);
-    else if (d.on) pill(d.label, d.px, d.py - 50, "#fff", d.r.color, d.size);
-    pinPos.set(d.t.id, [d.px, d.py]);
+    ctx.globalAlpha = d.faded ? .8 : 1;
+    pin(d.x, d.y, d.r.color, d.on ? 1.25 : 1, d.num);
+    pinPos.set(d.t.id, [d.x, d.y]);
+  }
+  for (const d of items) {
+    if (!d.label) continue;
+    ctx.globalAlpha = d.faded ? .8 : 1;
+    const top = d.y - (d.on ? 50 : 42);
+    if (d.ly < top - 4) { // lappen er flyttet opp: tynn strek ned til nålen
+      ctx.strokeStyle = d.r.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(d.x, d.y - (d.on ? 42 : 34)); ctx.lineTo(d.x, d.ly); ctx.stroke();
+    }
+    if (d.last) pill(d.label, d.x, d.ly, d.r.color, "#fff", d.size);
+    else pill(d.label, d.x, d.ly, "#fff", d.r.color, d.size);
   }
   ctx.globalAlpha = 1;
   // hjemme
   if (visible(home.ll)) { const [x, y] = proj(home.ll); house(x, y); pill("Hjemme", x, y + 26, "#1E2A4A", "#fff", 14); }
   // punkt valgt ved klikk
   if (picked && tempMark && visible(tempMark)) { const [x, y] = proj(tempMark); pin(x, y, "#1E2A4A", 1); }
+  if (s > R() * 1.8) { // kilder for kartet
+    ctx.font = `12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillStyle = "rgba(30,42,74,.6)";
+    ctx.fillText("Terreng: Esri. Fylker og regioner: geoBoundaries. Elver, innsjøer, isbreer og fjell: Natural Earth", W / 2, H - 6);
+  }
   if (flight || animating) draw();
 }
 // hvor hver nål faktisk ble tegnet (for klikk)
