@@ -45,6 +45,29 @@
   .surprise { text-align: center; width: min(560px, calc(92 * var(--vw))); }
   .surprise .gift { width: 120px; height: 120px; margin: 0 auto; animation: build .7s ease; }
   .surprise p { font-size: 32px; font-weight: bold; margin: 12px 0 18px; }
+  /* mynter */
+  .coin { display: inline-block; width: 1em; height: 1em; vertical-align: -.15em; }
+  .tile .price { position: absolute; left: -10px; bottom: -12px; display: flex; align-items: center; gap: 2px; background: #fff; color: var(--ink);
+    border-radius: 999px; padding: 2px 8px 2px 3px; font-weight: bold; font-size: 20px; box-shadow: 0 3px 0 rgba(30,42,74,.25); }
+  .tile .price .coin { width: 22px; height: 22px; }
+  .sc { flex-wrap: wrap; }
+  .sc .money { font-weight: bold; display: inline-flex; align-items: center; gap: 3px; }
+  .purse { width: 100%; display: flex; flex-wrap: wrap; gap: 3px 7px; padding: 2px 0 2px 38px; }
+  .purse .g { display: flex; gap: 1px; }
+  .purse .coin { width: 13px; height: 13px; }
+  .paycoins { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 8px 0; }
+  .paycoins .coin { width: 40px; height: 40px; }
+  .banner .coin { width: .9em; height: .9em; }
+  /* midt på brettet */
+  .center-sign { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: #fff; font-weight: bold;
+    font-size: 30px; text-shadow: 0 2px 0 rgba(30,60,30,.45); width: 520px; line-height: 1.25; pointer-events: none; background: rgba(30,70,40,.45); border-radius: 26px; padding: 14px 20px; }
+  .center-sign small { display: block; font-size: 19px; opacity: .95; margin-top: 6px; }
+  /* lykkehjul: hvem starter? */
+  .spinp { text-align: center; width: min(620px, calc(94 * var(--vw))); }
+  .wheelbox { position: relative; width: min(440px, calc(52 * var(--vh))); aspect-ratio: 1; margin: 10px auto 16px; }
+  .wheelbox svg { width: 100%; height: 100%; transition: transform 4.6s cubic-bezier(.12,.8,.2,1); }
+  .wheelbox .pointer { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; z-index: 2;
+    border-left: 22px solid transparent; border-right: 22px solid transparent; border-top: 40px solid var(--ink); filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
   .tile::before { content: ""; position: absolute; left: 10px; right: 26px; top: 7px; height: 9px; border-radius: 5px; background: rgba(255,255,255,.22); }
   .tile.goal::before, .tile.start::before { display: none; }
   .art { width: 100%; height: 100%; display: block; }
@@ -338,9 +361,25 @@
 <!-- overraskelseskort -->
 <div class="dialog" id="cardDlg"><div class="panel surprise">
   <div class="gift" id="cardGift"></div>
-  <h2>Overraskelse!</h2>
+  <h2>Trekk et kort!</h2>
   <p id="cardText"></p>
   <button class="btn primary" id="cardOk">OK</button>
+</div></div>
+
+<!-- hvem starter? -->
+<div class="dialog" id="wheelDlg"><div class="panel spinp">
+  <h2 id="wheelTitle">Hvem starter?</h2>
+  <div class="wheelbox"><div class="pointer"></div><svg id="wheel" viewBox="-100 -100 200 200"></svg></div>
+  <button class="btn primary" id="spinBtn" style="font-size:24px;padding:12px 34px">Snurr hjulet!</button>
+</div></div>
+<!-- kjøpe ruta? -->
+<div class="dialog choose" id="buyDlg"><div class="panel">
+  <h2 id="buyTitle"></h2>
+  <div class="paycoins" id="buyCoins"></div>
+  <div class="choose-row">
+    <button class="pick-btn safe" id="buyYes"><span class="big">Ja, kjøp!</span></button>
+    <button class="pick-btn" id="buyNo" style="background:#8C95A8"><span class="big">Nei takk</span></button>
+  </div>
 </div></div>
 
 <div class="dialog" id="endDlg"><div class="panel" style="text-align:center">
@@ -376,6 +415,11 @@ const txt = t => [...String(t).toUpperCase()].map(letterHTML).join("");
 /* ---------- ord og dyr ---------- */
 const ico = k => `<span class="ico">${ART.svg(k)}</span>`;
 const STAR = () => ico("stjerne");
+const COIN_SVG = `<svg viewBox="0 0 24 24" class="art"><circle cx="12" cy="12" r="11.2" fill="#D99400"/><circle cx="12" cy="11.4" r="9.6" fill="#FFCE3A"/><circle cx="12" cy="11.4" r="6.4" fill="none" stroke="#E5A100" stroke-width="1.6"/><path d="M8.6 7.6a5 5 0 0 1 3.6-1.6" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/></svg>`;
+const COIN = () => `<span class="coin">${COIN_SVG}</span>`;
+const coinsHTML = n => COIN().repeat(Math.max(0, Math.min(n, 12)));
+const coinTxt = n => `${n} ${COIN()}`;
+const START_COINS = 10, GOAL = 50, PASS_START = 2;
 const ANIMALS = ART.animals.map(a => [a.key, a.name]);
 const EASY_ANIMALS = ANIMALS.slice(0, 16);
 const WORDS = ART.words; // samme 121 ord og tegninger som Stav ordet
@@ -422,62 +466,83 @@ const TYPES = {
   order:  { icon: "ikonRekke", name: "Sett i rekkefølge", color: "#3B4A8C" },
   prep:   { icon: "ikonPrep", name: "Hvor er dyret?", color: "#B5651D" },
   odd:    { icon: "ikonPasser", name: "Hva passer ikke?", color: "#C2410C" },
-  surprise: { icon: "gave", name: "Overraskelse", color: "#F2A922" }
+  surprise: { icon: "gave", name: "Trekk et kort", color: "#F2A922" }
 };
 const DIFF = ["Lett", "Middels", "Vanskelig"];
-const BW = 1120, BH = 800, COLS = 8, ROWS = 5;
+const BW = 1120, BH = 800, COLS = 8, ROWS = 6;
+const TASKS = ["letter", "number", "spell", "animal", "gap", "order", "prep", "odd"];
+const CARD_AT = [6, 12, 18]; // kortrutene deler runden i fire like deler
 let tiles = [];
+/* Veien går rundt i en ring: START øverst til venstre, så mot høyre, ned, mot venstre og opp igjen.
+   Da spiller det ingen rolle hvem som begynner. */
 function buildTiles() {
   tiles = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const col = r % 2 ? COLS - 1 - c : c;
-    tiles.push({ x: 140 + col * 120, y: 110 + r * 145, dir: r % 2 ? -1 : 1 });
-  }
-  const last = tiles.length - 1, kinds = ["letter", "number", "spell", "animal", "gap", "order", "prep", "odd"];
+  const X = c => 110 + c * (900 / (COLS - 1)), Y = r => 100 + r * (600 / (ROWS - 1));
+  for (let c = 0; c < COLS; c++) tiles.push({ x: X(c), y: Y(0), dir: 1 });
+  for (let r = 1; r < ROWS; r++) tiles.push({ x: X(COLS - 1), y: Y(r), dir: 1 });
+  for (let c = COLS - 2; c >= 0; c--) tiles.push({ x: X(c), y: Y(ROWS - 1), dir: -1 });
+  for (let r = ROWS - 2; r >= 1; r--) tiles.push({ x: X(0), y: Y(r), dir: -1 });
   let prev = "";
   tiles.forEach((t, i) => {
+    t.owner = null;
     if (i === 0) { t.type = "start"; return; }
-    if (i === last) { t.type = "goal"; return; }
-    if (i % 7 === 0) { t.type = "surprise"; t.diff = 0; return; }
-    let k; do { k = pick(kinds); } while (k === prev);
+    if (CARD_AT.includes(i)) { t.type = "surprise"; t.diff = 0; return; }
+    let k; do { k = pick(TASKS); } while (k === prev);
     prev = k; t.type = k;
-    // vanskeligere jo lenger ut på veien, men litt tilfeldig
-    t.diff = Math.max(0, Math.min(2, Math.round(i / last * 2 + rand(-.75, .75))));
+    t.diff = Math.floor(Math.random() * 3); // brukes i øvemodus
+  });
+  // pris: hver av de fire delene av ringen får én rute av hver pris 1-5 i tilfeldig rekkefølge,
+  // så de dyreste rutene aldri havner samme sted
+  let part = [];
+  tiles.forEach((t, i) => {
+    if (TASKS.includes(t.type)) part.push(t);
+    if (part.length && (CARD_AT.includes(i + 1) || i === tiles.length - 1)) {
+      const vals = shuffle([1, 2, 3, 4, 5]);
+      part.forEach((p, k) => p.value = vals[k % 5]);
+      part = [];
+    }
   });
 }
+const ownable = t => TASKS.includes(t.type);
 
 function drawBoard() {
   const b = $("board");
   const pts = tiles.map(t => `${t.x},${t.y}`).join(" ");
   let html = `<svg class="road" viewBox="0 0 ${BW} ${BH}" width="${BW}" height="${BH}">
-    <polyline points="${pts}" fill="none" stroke="#C3CBD8" stroke-width="66" stroke-linejoin="round" stroke-linecap="round"/>
-    <polyline points="${pts}" fill="none" stroke="#D7DDE7" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
-    <polyline points="${pts}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="16 16" stroke-linejoin="round" opacity=".8"/></svg>`;
+    <polygon points="${pts}" fill="none" stroke="#C3CBD8" stroke-width="66" stroke-linejoin="round"/>
+    <polygon points="${pts}" fill="none" stroke="#D7DDE7" stroke-width="56" stroke-linejoin="round"/>
+    <polygon points="${pts}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="16 16" stroke-linejoin="round" opacity=".8"/></svg>`;
   tiles.forEach((t, i) => {
-    if (t.type === "start") html += `<div class="tile start" id="t0" style="left:${t.x}px;top:${t.y}px;--tc:#1E2A4A">START</div>`;
-    else if (t.type === "goal") html += `<div class="tile goal" id="t${i}" style="left:${t.x}px;top:${t.y}px"><span>MÅL</span></div>`;
+    if (t.type === "start") html += `<div class="tile start" id="t0" style="left:${t.x}px;top:${t.y}px;--tc:#1E2A4A">START${LEARN() ? "" : `<div class="price">${COIN()}+${PASS_START}</div>`}</div>`;
     else {
       const T = TYPES[t.type];
-      const dots = LEARN() && ["letter", "number", "spell", "animal", "gap", "order", "prep", "odd"].includes(t.type)
-        ? `<div class="dots">${[0, 1, 2].map(k => `<i class="${k <= t.diff ? "" : "off"}"></i>`).join("")}</div>` : "";
-      html += `<div class="tile" id="t${i}" style="left:${t.x}px;top:${t.y}px;--tc:${T.color}" title="${T.name}"><div class="ic">${ART.svg(T.icon)}</div>${dots}<div class="hslot" id="h${i}"></div></div>`;
+      const dots = LEARN() && ownable(t) ? `<div class="dots">${[0, 1, 2].map(k => `<i class="${k <= t.diff ? "" : "off"}"></i>`).join("")}</div>` : "";
+      const price = !LEARN() && ownable(t) ? `<div class="price">${COIN()}${t.value}</div>` : "";
+      html += `<div class="tile" id="t${i}" style="left:${t.x}px;top:${t.y}px;--tc:${T.color}" title="${T.name}"><div class="ic">${ART.svg(T.icon)}</div>${dots}${price}<div class="hslot" id="h${i}"></div></div>`;
     }
   });
-  // pynt mellom radene: trær, hus, blomster ... de reiser seg når brettet vippes
+  // pynt inne i ringen
   const PROPS = ["tre", "gran", "hus", "tulipan", "solsikke", "kuen", "gulthus", "tre", "fjell", "flagg", "gran", "sauen", "tre", "tulipan"];
   const spots = [];
-  for (let r = 0; r < ROWS - 1; r++) {
-    const y = 110 + r * 145 + 78;
-    const gapX = r % 2 ? 140 : 980; // her går veien ned til neste rad
-    for (let k = 0; k < 5; k++) {
-      let x; do { x = rand(120, 1000); } while (Math.abs(x - gapX) < 90 || spots.some(s => Math.abs(s[0] - x) < 70 && s[1] === y));
-      spots.push([x, y]);
-    }
+  for (let k = 0; k < 16; k++) {
+    let x, y, n = 0;
+    do { x = rand(230, 890); y = rand(210, 620); n++; } while (n < 60 && (spots.some(p => Math.hypot(p[0] - x, p[1] - y) < 80) || (Math.abs(x - 560) < 280 && Math.abs(y - 400) < 70)));
+    spots.push([x, y]);
   }
-  [[50, 170], [50, 460], [1075, 300], [1075, 610], [560, 790], [300, 790], [850, 790]].forEach(p => spots.push(p));
   spots.forEach(([x, y]) => html += `<div class="prop" style="left:${x}px;top:${y + 20}px">${ART.svg(pick(PROPS))}</div>`);
+  html += `<div class="center-sign" id="centerSign"></div>`;
   html += `<div id="tokens"></div>`;
   b.innerHTML = html;
+  paintCenter();
+}
+// teksten midt på brettet viser hvilken del av spillet vi er i
+let phase2 = false;
+function paintCenter() {
+  const el = $("centerSign"); if (!el) return;
+  if (LEARN()) { el.innerHTML = `Kjør en runde!<small>Alle øver, alle kommer rundt.</small>`; return; }
+  const free = tiles.filter(t => ownable(t) && t.owner == null).length;
+  el.innerHTML = phase2 ? `Først til ${GOAL} ${COIN()}!<small>Alle rutene har hus. Den som lander på et hus, betaler eieren.</small>`
+    : `Bygg hus!<small>${free} ledige ruter igjen. Når alle har hus: først til ${GOAL} ${COIN()} vinner.</small>`;
 }
 
 /* ---------- spillere ---------- */
@@ -512,11 +577,11 @@ function makeSides() {
         veh: { type: "bus", color: t.color, label: t.name.trim(), faces: members.length ? members.map(avatarOf) : [avatarOf(t.name)] } };
     });
   }
-  sides.forEach(s => { s.pos = 0; s.stars = 0; s.done = false; s.place = 0; s.mi = 0; s.streak = 0; });
+  sides.forEach(s => { s.pos = 0; s.coins = START_COINS; s.done = false; s.place = 0; s.mi = 0; s.streak = 0; });
 }
 // på lag bytter medlemmene på: hver oppgave går til nestemann på laget
 const member = s => s.members && s.members.length ? s.members[s.mi % s.members.length] : "";
-let stake = 0; // stjerner det står om i oppgaven nå (1 for lett, 3 for vanskelig)
+let stake = 0; // mynter det står om i oppgaven nå (1 for lett, 3 for vanskelig)
 // Øvemodus: ingen poeng, ingen hus, ingen rangering. Bare øving og moro.
 const LEARN = () => setup.play === "ove";
 const houseSVG = c => `<svg viewBox="0 0 24 24" class="hs"><path d="M12 2.5 1.8 11H5v9.5h14V11h3.2z" fill="${c}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><rect x="10" y="13.5" width="4" height="7" rx="1" fill="#fff"/></svg>`;
@@ -613,7 +678,7 @@ async function rollDie() {
 }
 
 /* ---------- en tur ---------- */
-const LAST = () => tiles.length - 1;
+const N = () => tiles.length;
 async function playTurn() {
   if (busy) return;
   busy = true; $("rollBtn").disabled = true;
@@ -624,31 +689,34 @@ async function playTurn() {
   await drive(turn, n);
   const again = await resolveTile(s);
   renderSide();
-  if (sides.every(x => x.done)) return finish();
+  if (gameOver()) return finish();
   if (!again || s.done) nextTurn();
   busy = false; $("rollBtn").disabled = false;
   renderSide(); placeTokens();
 }
-const starsTxt = n => `${n} ${STAR()}`;
 async function bannerWait(html, ms) { banner(html, ms); await sleep(ms); }
+// spillet er slutt: øvemodus når alle har kjørt rundt, konkurranse når noen har 50 mynter etter at alle rutene har hus
+function gameOver() { return LEARN() ? sides.every(x => x.done) : phase2 && sides.some(x => x.coins >= GOAL); }
+function pay(from, to, n) {
+  n = Math.min(n, from.coins); from.coins -= n; to.coins += n; renderSide(); return n;
+}
 // det som skjer på ruta bilen stoppet på. Svarer true hvis spilleren skal kaste igjen.
 async function resolveTile(s) {
   const me = sides.indexOf(s), t = tiles[s.pos];
   $("t" + s.pos).classList.remove("landed"); void $("t" + s.pos).offsetWidth; $("t" + s.pos).classList.add("landed");
-  if (s.pos === LAST()) {
-    s.done = true; finishCount++; s.place = finishCount;
-    // kappløp: de første i mål får bonus
-    const bonus = LEARN() ? 0 : [5, 3, 1][s.place - 1] || 0;
-    s.stars += bonus;
-    confetti(200, $("tok" + me));
-    await bannerWait(`${esc(s.name)} er i mål!${bonus ? ` Nr. ${s.place}: +${starsTxt(bonus)}` : ""}`, 2400);
+  if (t.type === "start") {
+    if (LEARN() && s.lapDone) { s.done = true; finishCount++; confetti(180, $("tok" + me)); await bannerWait(`${esc(s.name)} har kjørt hele runden!`, 2200); }
     return false;
   }
-  if (t.type === "surprise") return surprise(s);
-  // huset til en annen: eieren får en bonusstjerne
-  if (!LEARN() && t.owner != null && t.owner !== me) {
-    const o = sides[t.owner]; o.stars += 1; renderSide();
-    await bannerWait(`Huset til ${esc(o.name)}! ${esc(o.name)} får +${starsTxt(1)}`, 1900);
+  if (t.type === "surprise") return drawCard(s);
+  if (!LEARN() && t.owner != null) {
+    if (t.owner !== me) {
+      // huset til en annen: betal husleie til eieren
+      const o = sides[t.owner], paid = pay(s, o, t.value);
+      say(`${s.name} betaler ${paid} til ${o.name}`);
+      await bannerWait(paid ? `${esc(s.name)} betaler ${coinsHTML(paid)} til ${esc(o.name)}` : `${esc(s.name)} har ingen mynter å betale med!`, 2400);
+      if (gameOver()) return false;
+    } else await bannerWait(`Ditt eget hus!`, 1200);
   }
   let diff = t.diff;
   if (!LEARN()) { const brave = await choose(s, t); diff = brave ? 2 : 0; stake = brave ? 3 : 1; } else stake = 0;
@@ -656,19 +724,39 @@ async function resolveTile(s) {
   s.mi++; // neste oppgave går til nestemann på laget
   if (LEARN()) return false;
   if (!ok) { s.streak = 0; return false; }
-  s.stars += stake; s.streak++;
+  s.coins += stake; s.streak++;
   renderSide();
-  if (t.owner == null) { t.owner = me; drawHouse(s.pos); await bannerWait(`${esc(s.name)} bygger et hus!`, 1700); }
-  if (s.streak % 3 === 0) { s.stars += 2; renderSide(); confetti(90, $("tok" + me)); await bannerWait(`Tre riktige på rad! +${starsTxt(2)}`, 1900); }
+  if (s.streak % 3 === 0) { s.coins += 2; renderSide(); confetti(90, $("tok" + me)); await bannerWait(`Tre riktige på rad! +${coinTxt(2)}`, 1900); }
+  if (t.owner == null) await offerBuy(s, t);
   return false;
+}
+// kjøpe ruta etter riktig svar
+async function offerBuy(s, t) {
+  const me = sides.indexOf(s), who = member(s) || s.name;
+  if (s.coins < t.value) { await bannerWait(`Ruta koster ${coinTxt(t.value)}. Du har bare ${coinTxt(s.coins)}.`, 2400); return; }
+  $("buyTitle").innerHTML = `${esc(who)}, vil du kjøpe ruta for ${t.value} mynt${t.value > 1 ? "er" : ""}?<br><small style="font-size:18px;color:var(--muted)">Den som lander her senere, betaler ${t.value} til ${esc(s.name)}. Du har ${s.coins}.</small>`;
+  $("buyCoins").innerHTML = coinsHTML(t.value);
+  $("buyDlg").classList.add("open");
+  say(`Vil du kjøpe ruta for ${t.value}?`);
+  const yes = await new Promise(res => { $("buyYes").onclick = () => res(true); $("buyNo").onclick = () => res(false); });
+  $("buyDlg").classList.remove("open");
+  if (!yes) return;
+  s.coins -= t.value; t.owner = me; drawHouse(s.pos); renderSide();
+  await bannerWait(`${esc(s.name)} bygger et hus!`, 1700);
+  if (!phase2 && tiles.every(x => !ownable(x) || x.owner != null)) {
+    phase2 = true; paintCenter();
+    confetti(250);
+    say(`Alle rutene har hus. Nå gjelder det: først til ${GOAL} mynter!`);
+    await bannerWait(`Alle rutene har hus! Først til ${GOAL} ${COIN()} vinner!`, 3200);
+  } else paintCenter();
 }
 // trygt eller modig valg før oppgaven
 function choose(s, t) {
   return new Promise(res => {
     const who = member(s) || s.name;
     $("chooseTitle").innerHTML = `${esc(who)}, hvor modig er du? <br><small style="font-size:18px;color:var(--muted)">${TYPES[t.type].name}</small>`;
-    $("safeStars").innerHTML = STAR();
-    $("braveStars").innerHTML = STAR().repeat(3);
+    $("safeStars").innerHTML = COIN();
+    $("braveStars").innerHTML = COIN().repeat(3);
     $("chooseDlg").classList.add("open");
     say(`${who}, lett eller vanskelig?`);
     const pickIt = brave => { $("chooseDlg").classList.remove("open"); res(brave); };
@@ -676,56 +764,73 @@ function choose(s, t) {
     $("pickBrave").onclick = () => pickIt(true);
   });
 }
-// overraskelseskort: trekkes tilfeldig. I øvemodus bare kort uten poeng.
+// kjør fram til en bestemt rute og gjør det som står der
+async function goTo(s, target) {
+  if (target < 0) return false;
+  const steps = (target - s.pos + N()) % N();
+  if (steps) await drive(sides.indexOf(s), steps);
+  return resolveTile(s);
+}
+const ahead = (s, test) => { for (let k = 1; k <= N(); k++) { const i = (s.pos + k) % N(); if (test(tiles[i], i)) return i; } return -1; };
+// kortene. learn: kan trekkes i øvemodus. Noen sender bilen til et bestemt sted.
 const CARDS = [
-  { t: "Kjør 2 ruter fram!", learn: 1, go: async s => { await drive(sides.indexOf(s), 2); return resolveTile(s); } },
+  { t: "Kjør til START!", learn: 1, go: s => goTo(s, 0) },
+  { t: () => "Kjør til den dyreste ruta!", go: s => goTo(s, ahead(s, t => t.value === 5)) },
+  { t: () => "Kjør til nærmeste ledige rute!", ok: () => tiles.some(t => ownable(t) && t.owner == null), go: s => goTo(s, ahead(s, t => ownable(t) && t.owner == null)) },
+  { t: () => { cardType = pick(TASKS); return `Kjør til nærmeste «${TYPES[cardType].name}»-rute!`; }, learn: 1, go: s => goTo(s, ahead(s, t => t.type === cardType)) },
+  { t: "Kjør 3 ruter tilbake!", go: async s => { await drive(sides.indexOf(s), -3); return resolveTile(s); } },
   { t: "Kast terningen en gang til!", learn: 1, go: async () => true },
-  { t: "Bytt plass med bilen foran deg!", learn: 1, go: async s => {
-      const ahead = sides.filter(x => x !== s && !x.done && x.pos > s.pos).sort((a, b) => a.pos - b.pos)[0];
-      if (!ahead) { if (!LEARN()) { s.stars += 2; renderSide(); } await bannerWait(LEARN() ? "Du er først allerede!" : `Du er først allerede! +${starsTxt(2)}`, 1800); return false; }
-      [s.pos, ahead.pos] = [ahead.pos, s.pos]; placeTokens();
-      await bannerWait(`${esc(s.name)} og ${esc(ahead.name)} bytter plass!`, 1900); return false; } },
-  { t: "Du finner en skatt: +3 stjerner!", go: async s => { s.stars += 3; renderSide(); return false; } },
-  { t: "Bursdagsfest! Alle får 1 stjerne!", go: async () => { sides.forEach(x => x.stars++); renderSide(); return false; } },
+  { t: "Banken gir deg 3 mynter!", go: async s => { s.coins += 3; renderSide(); await bannerWait(`+${coinsHTML(3)}`, 1400); return false; } },
+  { t: "Bursdag! Alle gir deg 1 mynt.", go: async s => { sides.forEach(x => { if (x !== s) pay(x, s, 1); }); await bannerWait(`Gratulerer! ${esc(s.name)} får mynter fra alle.`, 1800); return false; } },
   { t: "Alle klapper for deg!", learn: 1, only: 1, go: async () => false }
 ];
-async function surprise(s) {
-  const deck = CARDS.filter(c => LEARN() ? c.learn : !c.only);
-  const c = pick(deck);
+let cardType = "letter";
+async function drawCard(s) {
+  const deck = CARDS.filter(c => (LEARN() ? c.learn : !c.only) && (!c.ok || c.ok()));
+  const c = pick(deck), text = typeof c.t === "function" ? c.t() : c.t;
   $("cardGift").innerHTML = ART.svg("gave");
-  $("cardText").textContent = c.t;
+  $("cardText").textContent = text;
   $("cardDlg").classList.add("open");
-  say(c.t);
+  say(text);
   confetti(60, $("cardGift"));
-  await new Promise(res => { const tm = setTimeout(done, 3200); function done() { clearTimeout(tm); $("cardDlg").classList.remove("open"); res(); } $("cardOk").onclick = done; });
+  await new Promise(res => { const tm = setTimeout(done, 3600); function done() { clearTimeout(tm); $("cardDlg").classList.remove("open"); res(); } $("cardOk").onclick = done; });
   return c.go(s);
 }
 function nextTurn() {
   do { turn = (turn + 1) % sides.length; } while (sides[turn].done);
 }
 
+// kjør n ruter (minus = bakover). Rundt START: +2 mynter. I øvemodus stopper bilen på START etter én runde.
 async function drive(i, n) {
-  const s = sides[i];
-  const steps = Math.min(n, LAST() - s.pos);
-  if (REDUCE) { s.pos += steps; placeTokens(); return; }
-  // vipp brettet til 3D og zoom inn på bilen
-  cam = { mode: "3d", O: [tiles[s.pos].x, tiles[s.pos].y] };
-  applyCam(950); await sleep(1000);
-  setDriving(i, true);
-  $("board").style.transitionTimingFunction = "linear"; // jevn kjøring, kameraet glir med
-  for (let k = 0; k < steps; k++) {
-    s.pos++;
-    placeTokens();
-    cam.O = [tiles[s.pos].x, tiles[s.pos].y];
-    applyCam(450);
-    await sleep(450);
+  const s = sides[i], dir = n < 0 ? -1 : 1;
+  let steps = Math.abs(n), passed = false;
+  if (LEARN() && dir > 0) steps = Math.min(steps, N() - s.pos);
+  const stepOnce = () => {
+    s.pos = (s.pos + dir + N()) % N();
+    if (dir > 0 && s.pos === 0) { passed = true; s.lapDone = true; }
+  };
+  if (REDUCE) { for (let k = 0; k < steps; k++) stepOnce(); placeTokens(); }
+  else {
+    // vipp brettet til 3D og zoom inn på bilen
+    cam = { mode: "3d", O: [tiles[s.pos].x, tiles[s.pos].y] };
+    applyCam(950); await sleep(1000);
+    setDriving(i, true);
+    $("board").style.transitionTimingFunction = "linear"; // jevn kjøring, kameraet glir med
+    for (let k = 0; k < steps; k++) {
+      stepOnce();
+      placeTokens();
+      cam.O = [tiles[s.pos].x, tiles[s.pos].y];
+      applyCam(450);
+      await sleep(450);
+    }
+    setDriving(i, false);
+    $("board").style.transitionTimingFunction = "";
+    land(i);
+    await sleep(650);
+    cam = { mode: "2d", O: [tiles[s.pos].x, tiles[s.pos].y] };
+    applyCam(950); await sleep(1000);
   }
-  setDriving(i, false);
-  $("board").style.transitionTimingFunction = "";
-  land(i);
-  await sleep(650);
-  cam = { mode: "2d", O: [tiles[s.pos].x, tiles[s.pos].y] };
-  applyCam(950); await sleep(1000);
+  if (passed && !LEARN()) { s.coins += PASS_START; renderSide(); await bannerWait(`Rundt START! +${coinsHTML(PASS_START)}`, 1600); }
 }
 
 /* ---------- sidepanelet ---------- */
@@ -734,15 +839,20 @@ function renderSide() {
   $("whoLabel").textContent = s.members && s.members.length ? `Din tur, ${s.name}!` : "Din tur!";
   $("whoName").innerHTML = member(s) ? txt(member(s)) : txt(s.name);
   $("whoCar").innerHTML = vehHTML(s.veh);
-  $("scores").innerHTML = sides.map((x, i) => `<div class="sc${i === turn ? " now" : ""}" style="--sc:${x.color}">
+  $("scores").innerHTML = sides.map((x, i) => {
+    const houses = tiles.filter(t => t.owner === i).length;
+    // myntene i grupper på fem, så de er lette å telle
+    const groups = []; for (let k = 0; k < Math.min(x.coins, 60); k += 5) groups.push(`<span class="g">${COIN().repeat(Math.min(5, x.coins - k))}</span>`);
+    return `<div class="sc${i === turn ? " now" : ""}" style="--sc:${x.color}">
     ${avHTML(x.veh.type === "bus" ? avatarOf(x.name) : x.veh.faces[0])}<span class="nm">${txt(x.name)}</span>
-    <span class="prog" title="Rute ${x.pos} av ${LAST()}"><b style="width:${x.pos / LAST() * 100}%"></b></span>
-    ${LEARN() ? "" : `${tiles.some(t => t.owner === i) ? `<span title="Hus">${houseSVG(x.color)}${tiles.filter(t => t.owner === i).length}</span>` : ""}<b>${x.stars} ${STAR()}</b>`}${x.done ? ico("mal") : ""}</div>`).join("");
+    ${LEARN() ? `<span class="prog" title="Rute ${x.pos} av ${N()}"><b style="width:${(x.done ? 1 : x.pos / N()) * 100}%"></b></span>${x.done ? ico("mal") : ""}`
+      : `${houses ? `<span title="Hus">${houseSVG(x.color)}${houses}</span>` : ""}<span class="money">${x.coins} ${COIN()}</span><div class="purse">${groups.join("")}</div>`}</div>`;
+  }).join("");
 }
 function renderLegend() {
   $("legend").innerHTML = Object.values(TYPES).map(T => `<span><b style="--tc:${T.color}">${ART.svg(T.icon)}</b>${T.name}</span>`).join("") +
-    (LEARN() ? `<span class="diff">Øvemodus: ingen poeng, bare øving. Prikkene på ruta: ● lett ●● middels ●●● vanskelig.</span>`
-      : `<span class="diff">Før oppgaven velger du: Lett gir 1 ${STAR()}, Vanskelig gir 3 ${STAR()}. Riktig svar på en ledig rute: du bygger et hus, og den som lander på huset ditt gir deg 1 ${STAR()}. Tre riktige på rad: +2 ${STAR()}. Først i mål +5, nr. 2 +3, nr. 3 +1.</span>`);
+    (LEARN() ? `<span class="diff">Øvemodus: ingen mynter, bare øving. Kjør en runde rundt. Prikkene på ruta: ● lett ●● middels ●●● vanskelig.</span>`
+      : `<span class="diff">Alle starter med ${START_COINS} ${COIN()}. Velg Lett (1 ${COIN()}) eller Vanskelig (3 ${COIN()}). Riktig svar på en ledig rute: kjøp den for prisen på ruta. Lander noen på huset ditt, betaler de prisen til deg. Rundt START: +${PASS_START} ${COIN()}. Når alle rutene har hus: først til ${GOAL} ${COIN()} vinner.</span>`);
 }
 renderLegend();
 
@@ -752,7 +862,7 @@ function openChal(type, diff, s) {
   $("chalBadge").style.setProperty("--tc", T.color);
   $("chalBadge").innerHTML = ART.svg(T.icon);
   $("chalTitle").textContent = T.name;
-  $("chalLvl").innerHTML = `${DIFF[diff]}${LEARN() ? "" : ` · +${stake} ${STAR()}`}<br>${member(s) ? `<b>${esc(member(s))}</b> (${esc(s.name)})` : esc(s.name)}`;
+  $("chalLvl").innerHTML = `${DIFF[diff]}${LEARN() ? "" : ` · +${stake} ${COIN()}`}<br>${member(s) ? `<b>${esc(member(s))}</b> (${esc(s.name)})` : esc(s.name)}`;
   $("chalResult").textContent = "";
   hintFn = null; $("hintBtn").disabled = false;
   $("chalDlg").classList.add("open");
@@ -762,7 +872,7 @@ let hintFn = null;
 $("hintBtn").onclick = () => { if (hintFn && hintFn() === false) $("hintBtn").disabled = true; };
 async function closeChal(ok, diff, from) {
   hintFn = null; $("hintBtn").disabled = true;
-  $("chalResult").innerHTML = ok ? (LEARN() ? pick(["Riktig! Så flink!", "Ja! Bra jobba!", "Supert!"]) : `Riktig! +${stake} ${STAR()}`)
+  $("chalResult").innerHTML = ok ? (LEARN() ? pick(["Riktig! Så flink!", "Ja! Bra jobba!", "Supert!"]) : `Riktig! +${stake} ${COIN()}`)
     : LEARN() ? "Godt forsøk! Vi øver mer." : "Nesten! Neste gang klarer du det!";
   $("chalResult").style.color = ok ? "#1F9E66" : "var(--action)";
   if (ok) confetti(140, from);
@@ -1043,21 +1153,21 @@ function oddChal(diff) {
 /* ---------- slutt ---------- */
 function finish() {
   if (LEARN()) {
-    $("endTitle").innerHTML = `${ico("pokal")} Alle kom i mål! Bra jobba alle sammen!`;
+    $("endTitle").innerHTML = `${ico("pokal")} Alle kjørte hele runden! Bra jobba alle sammen!`;
     $("endList").innerHTML = sides.map(s => `<li style="--sc:${s.color}"><span class="medal">${ico("medalje")}</span>
       ${avHTML(s.veh.type === "bus" ? avatarOf(s.name) : s.veh.faces[0])}<span class="nm">${txt(s.name)}</span><b>${ico("stjerne")}</b></li>`).join("");
     $("endDlg").classList.add("open");
     confetti(300); setTimeout(() => confetti(200), 700);
     busy = false; return;
   }
-  const list = sides.slice().sort((a, b) => b.stars - a.stars || a.place - b.place);
-  // like mange stjerner = delt plass
-  const rank = s => 1 + sides.filter(x => x.stars > s.stars).length;
+  const list = sides.slice().sort((a, b) => b.coins - a.coins);
+  // like mange mynter = delt plass
+  const rank = s => 1 + sides.filter(x => x.coins > s.coins).length;
   const top = list.filter(s => rank(s) === 1);
-  $("endTitle").innerHTML = top.length === sides.length ? `${ico("pokal")} Alle vant! Like mange stjerner!`
+  $("endTitle").innerHTML = top.length === sides.length ? `${ico("pokal")} Alle vant! Like mange mynter!`
     : top.length > 1 ? `${ico("pokal")} Delt seier: ${top.map(s => txt(s.name)).join(" og ")}!` : `${ico("pokal")} ${txt(list[0].name)} vinner!`;
   $("endList").innerHTML = list.map(s => { const i = rank(s) - 1; return `<li style="--sc:${s.color}"><span class="medal">${i < 3 ? ico("medalje" + (i + 1)) : (i + 1) + "."}</span>
-    ${avHTML(s.veh.type === "bus" ? avatarOf(s.name) : s.veh.faces[0])}<span class="nm">${txt(s.name)}</span><b>${s.stars} ${STAR()}</b></li>`; }).join("");
+    ${avHTML(s.veh.type === "bus" ? avatarOf(s.name) : s.veh.faces[0])}<span class="nm">${txt(s.name)}</span><b>${s.coins} ${COIN()}</b></li>`; }).join("");
   $("endDlg").classList.add("open");
   confetti(300); setTimeout(() => confetti(200), 700);
   busy = false;
@@ -1109,8 +1219,8 @@ $("modeSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.m
 function paintPlay() {
   $("playSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.p === setup.play));
   $("setupIntro").textContent = LEARN()
-    ? "Øvemodus: kast terningen, kjør bilen og løs oppgaven der du stopper. Ingen poeng og ingen vinner, alle øver og alle kommer i mål. På lag bytter dere på: hver oppgave går til nestemann."
-    : "Konkurranse: kast terningen og løs oppgaven der du stopper. Velg selv om du vil ha en lett oppgave (1 stjerne) eller en vanskelig (3 stjerner). Riktig svar bygger et hus på ruta. Overraskelseskort, bonus for tre riktige på rad og for å komme først i mål. På lag bytter dere på: hver oppgave går til nestemann.";
+    ? "Øvemodus: kjør én runde rundt veien og løs oppgaven der du stopper. Ingen mynter og ingen vinner, alle øver og alle kommer rundt. På lag bytter dere på: hver oppgave går til nestemann."
+    : "Konkurranse: hjulet bestemmer hvem som begynner, og veien går rundt og rundt. Alle starter med 10 mynter. Løs oppgaven der du stopper: lett gir 1 mynt, vanskelig gir 3. Svarer du riktig på en ledig rute, kan du kjøpe den. Lander noen på huset ditt, betaler de prisen til deg. Når alle rutene har hus, vinner den som først har 50 mynter. På lag bytter dere på: hver oppgave går til nestemann.";
 }
 $("playSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.play = b.dataset.p; saveSetup(); paintPlay(); });
 paintPlay();
@@ -1138,12 +1248,49 @@ navH(); addEventListener("resize", navH);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("setupDlg").classList.contains("open")) leaveSetup(); });
 
 $("againBtn").onclick = () => { $("endDlg").classList.remove("open"); makeSides(); newGame(); };
+// lykkehjul med alle spillerne; der pilen stopper, begynner spillet
+let wheelRot = 0;
+function whoStarts() {
+  const n = sides.length, a = 360 / n, rad = d => (d - 90) * Math.PI / 180;
+  const P = (d, r) => `${(Math.cos(rad(d)) * r).toFixed(2)} ${(Math.sin(rad(d)) * r).toFixed(2)}`;
+  $("wheel").innerHTML = sides.map((x, i) => {
+    const a0 = i * a, a1 = (i + 1) * a, mid = a0 + a / 2;
+    const seg = n === 1 ? `<circle r="96" fill="${x.color}"/>` : `<path d="M0 0 L${P(a0, 96)} A96 96 0 ${a > 180 ? 1 : 0} 1 ${P(a1, 96)} Z" fill="${x.color}" stroke="#fff" stroke-width="2"/>`;
+    const name = esc(x.name.length > 9 ? x.name.slice(0, 8) + "." : x.name).toUpperCase();
+    return seg + `<text transform="rotate(${mid}) translate(0 -58) rotate(${mid > 90 && mid < 270 ? 180 : 0})" text-anchor="middle" dominant-baseline="middle"
+      font-size="${n > 6 ? 11 : 14}" font-weight="bold" fill="#fff" font-family="inherit">${name}</text>`;
+  }).join("") + `<circle r="14" fill="#fff" stroke="#1E2A4A" stroke-width="3"/>`;
+  wheelRot = 0; $("wheel").style.transition = "none"; $("wheel").style.transform = "rotate(0deg)";
+  $("wheelTitle").textContent = "Hvem starter?";
+  $("spinBtn").disabled = false;
+  $("wheelDlg").classList.add("open");
+  $("spinBtn").onclick = () => {
+    $("spinBtn").disabled = true;
+    const win = Math.floor(Math.random() * n);
+    const target = 360 * 6 + (360 - (win * a + a / 2)) + rand(-a * .3, a * .3);
+    $("wheel").style.transition = ""; void $("wheel").offsetWidth;
+    $("wheel").style.transform = `rotate(${target}deg)`;
+    setTimeout(async () => {
+      turn = win;
+      $("wheelTitle").textContent = `${sides[win].name} starter!`;
+      say(`${sides[win].name} starter`);
+      confetti(120);
+      await sleep(1800);
+      $("wheelDlg").classList.remove("open");
+      renderSide(); placeTokens();
+    }, REDUCE ? 300 : 4800);
+  };
+  if (REDUCE) $("wheel").style.transition = "none";
+}
 
 function newGame() {
   buildTiles(); drawBoard();
-  turn = 0; finishCount = 0; busy = false; $("rollBtn").disabled = false;
+  turn = 0; finishCount = 0; busy = false; phase2 = false; $("rollBtn").disabled = false;
+  sides.forEach(x => { x.lapDone = false; });
+  paintCenter();
   cam = { mode: "2d", O: [BW / 2, BH / 2] }; applyCam(0);
   placeTokens(); renderSide();
+  whoStarts();
 }
 $("rollBtn").onclick = playTurn;
 document.addEventListener("keydown", e => {
