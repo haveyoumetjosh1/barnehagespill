@@ -350,14 +350,6 @@
   <div class="result" id="chalResult"></div>
 </div></div>
 
-<!-- trygg eller modig: velg vanskelighet før oppgaven -->
-<div class="dialog choose" id="chooseDlg"><div class="panel">
-  <h2 id="chooseTitle"></h2>
-  <div class="choose-row">
-    <button class="pick-btn safe" id="pickSafe"><span class="big">Lett</span><span class="st" id="safeStars"></span><small>Trygt valg</small></button>
-    <button class="pick-btn brave" id="pickBrave"><span class="big">Vanskelig</span><span class="st" id="braveStars"></span><small>Modig valg</small></button>
-  </div>
-</div></div>
 <!-- overraskelseskort -->
 <div class="dialog" id="cardDlg"><div class="panel surprise">
   <div class="gift" id="cardGift"></div>
@@ -372,16 +364,6 @@
   <div class="wheelbox"><div class="pointer"></div><svg id="wheel" viewBox="-100 -100 200 200"></svg></div>
   <button class="btn primary" id="spinBtn" style="font-size:24px;padding:12px 34px">Snurr hjulet!</button>
 </div></div>
-<!-- kjøpe ruta? -->
-<div class="dialog choose" id="buyDlg"><div class="panel">
-  <h2 id="buyTitle"></h2>
-  <div class="paycoins" id="buyCoins"></div>
-  <div class="choose-row">
-    <button class="pick-btn safe" id="buyYes"><span class="big">Ja, kjøp!</span></button>
-    <button class="pick-btn" id="buyNo" style="background:#8C95A8"><span class="big">Nei takk</span></button>
-  </div>
-</div></div>
-
 <div class="dialog" id="endDlg"><div class="panel" style="text-align:center">
   <h2 id="endTitle"></h2>
   <ol class="ranking" id="endList"></ol>
@@ -581,7 +563,11 @@ function makeSides() {
 }
 // på lag bytter medlemmene på: hver oppgave går til nestemann på laget
 const member = s => s.members && s.members.length ? s.members[s.mi % s.members.length] : "";
-let stake = 0; // mynter det står om i oppgaven nå (1 for lett, 3 for vanskelig)
+let stake = 0; // mynter det står om i oppgaven nå (= tallet på ruta, 1-5)
+// tallet på ruta (1-5) er både vanskelighet, belønning og husleie.
+// 1 lett med hint, 2 lett uten hint, 3 middels med hint, 4 middels uten hint, 5 vanskelig uten hint
+const LEVEL_DIFF = [0, 0, 1, 1, 2], LEVEL_HINT = [true, false, true, false, false];
+let level = 0;
 // Øvemodus: ingen poeng, ingen hus, ingen rangering. Bare øving og moro.
 const LEARN = () => setup.play === "ove";
 const houseSVG = c => `<svg viewBox="0 0 24 24" class="hs"><path d="M12 2.5 1.8 11H5v9.5h14V11h3.2z" fill="${c}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><rect x="10" y="13.5" width="4" height="7" rx="1" fill="#fff"/></svg>`;
@@ -719,7 +705,7 @@ async function resolveTile(s) {
     } else await bannerWait(`Ditt eget hus!`, 1200);
   }
   let diff = t.diff;
-  if (!LEARN()) { const brave = await choose(s, t); diff = brave ? 2 : 0; stake = brave ? 3 : 1; } else stake = 0;
+  if (!LEARN()) { level = t.value; diff = LEVEL_DIFF[level - 1]; stake = level; } else { level = 0; stake = 0; }
   const ok = await challenge(t.type, diff, s);
   s.mi++; // neste oppgave går til nestemann på laget
   if (LEARN()) return false;
@@ -727,21 +713,13 @@ async function resolveTile(s) {
   s.coins += stake; s.streak++;
   renderSide();
   if (s.streak % 3 === 0) { s.coins += 2; renderSide(); confetti(90, $("tok" + me)); await bannerWait(`Tre riktige på rad! +${coinTxt(2)}`, 1900); }
-  if (t.owner == null) await offerBuy(s, t);
+  if (t.owner == null) await claim(s, t);
   return false;
 }
-// kjøpe ruta etter riktig svar
-async function offerBuy(s, t) {
-  const me = sides.indexOf(s), who = member(s) || s.name;
-  if (s.coins < t.value) { await bannerWait(`Ruta koster ${coinTxt(t.value)}. Du har bare ${coinTxt(s.coins)}.`, 2400); return; }
-  $("buyTitle").innerHTML = `${esc(who)}, vil du kjøpe ruta for ${t.value} mynt${t.value > 1 ? "er" : ""}?<br><small style="font-size:18px;color:var(--muted)">Den som lander her senere, betaler ${t.value} til ${esc(s.name)}. Du har ${s.coins}.</small>`;
-  $("buyCoins").innerHTML = coinsHTML(t.value);
-  $("buyDlg").classList.add("open");
-  say(`Vil du kjøpe ruta for ${t.value}?`);
-  const yes = await new Promise(res => { $("buyYes").onclick = () => res(true); $("buyNo").onclick = () => res(false); });
-  $("buyDlg").classList.remove("open");
-  if (!yes) return;
-  s.coins -= t.value; t.owner = me; drawHouse(s.pos); renderSide();
+// riktig svar på en ledig rute: oppgaven var prisen, nå er huset ditt
+async function claim(s, t) {
+  t.owner = sides.indexOf(s); drawHouse(s.pos); renderSide();
+  say(`${s.name} bygger et hus`);
   await bannerWait(`${esc(s.name)} bygger et hus!`, 1700);
   if (!phase2 && tiles.every(x => !ownable(x) || x.owner != null)) {
     phase2 = true; paintCenter();
@@ -749,20 +727,6 @@ async function offerBuy(s, t) {
     say(`Alle rutene har hus. Nå gjelder det: først til ${GOAL} mynter!`);
     await bannerWait(`Alle rutene har hus! Først til ${GOAL} ${COIN()} vinner!`, 3200);
   } else paintCenter();
-}
-// trygt eller modig valg før oppgaven
-function choose(s, t) {
-  return new Promise(res => {
-    const who = member(s) || s.name;
-    $("chooseTitle").innerHTML = `${esc(who)}, hvor modig er du? <br><small style="font-size:18px;color:var(--muted)">${TYPES[t.type].name}</small>`;
-    $("safeStars").innerHTML = COIN();
-    $("braveStars").innerHTML = COIN().repeat(3);
-    $("chooseDlg").classList.add("open");
-    say(`${who}, lett eller vanskelig?`);
-    const pickIt = brave => { $("chooseDlg").classList.remove("open"); res(brave); };
-    $("pickSafe").onclick = () => pickIt(false);
-    $("pickBrave").onclick = () => pickIt(true);
-  });
 }
 // kjør fram til en bestemt rute og gjør det som står der
 async function goTo(s, target) {
@@ -775,7 +739,7 @@ const ahead = (s, test) => { for (let k = 1; k <= N(); k++) { const i = (s.pos +
 // kortene. learn: kan trekkes i øvemodus. Noen sender bilen til et bestemt sted.
 const CARDS = [
   { t: "Kjør til START!", learn: 1, go: s => goTo(s, 0) },
-  { t: () => "Kjør til den dyreste ruta!", go: s => goTo(s, ahead(s, t => t.value === 5)) },
+  { t: () => "Kjør til en 5-rute, den vanskeligste!", go: s => goTo(s, ahead(s, t => t.value === 5)) },
   { t: () => "Kjør til nærmeste ledige rute!", ok: () => tiles.some(t => ownable(t) && t.owner == null), go: s => goTo(s, ahead(s, t => ownable(t) && t.owner == null)) },
   { t: () => { cardType = pick(TASKS); return `Kjør til nærmeste «${TYPES[cardType].name}»-rute!`; }, learn: 1, go: s => goTo(s, ahead(s, t => t.type === cardType)) },
   { t: "Kjør 3 ruter tilbake!", go: async s => { await drive(sides.indexOf(s), -3); return resolveTile(s); } },
@@ -852,7 +816,7 @@ function renderSide() {
 function renderLegend() {
   $("legend").innerHTML = Object.values(TYPES).map(T => `<span><b style="--tc:${T.color}">${ART.svg(T.icon)}</b>${T.name}</span>`).join("") +
     (LEARN() ? `<span class="diff">Øvemodus: ingen mynter, bare øving. Kjør en runde rundt. Prikkene på ruta: ● lett ●● middels ●●● vanskelig.</span>`
-      : `<span class="diff">Alle starter med ${START_COINS} ${COIN()}. Velg Lett (1 ${COIN()}) eller Vanskelig (3 ${COIN()}). Riktig svar på en ledig rute: kjøp den for prisen på ruta. Lander noen på huset ditt, betaler de prisen til deg. Rundt START: +${PASS_START} ${COIN()}. Når alle rutene har hus: først til ${GOAL} ${COIN()} vinner.</span>`);
+      : `<span class="diff">Alle starter med ${START_COINS} ${COIN()}. Tallet på ruta er nivået: 1 er lett, 5 er vanskelig. Løser du oppgaven, får du like mange ${COIN()} som tallet. Er ruta ledig, kjøper du den ved å løse oppgaven. Lander noen på huset ditt, betaler de tallet til deg. Rundt START: +${PASS_START} ${COIN()}. Når alle rutene har hus: først til ${GOAL} ${COIN()} vinner.</span>`);
 }
 renderLegend();
 
@@ -862,9 +826,11 @@ function openChal(type, diff, s) {
   $("chalBadge").style.setProperty("--tc", T.color);
   $("chalBadge").innerHTML = ART.svg(T.icon);
   $("chalTitle").textContent = T.name;
-  $("chalLvl").innerHTML = `${DIFF[diff]}${LEARN() ? "" : ` · +${stake} ${COIN()}`}<br>${member(s) ? `<b>${esc(member(s))}</b> (${esc(s.name)})` : esc(s.name)}`;
+  $("chalLvl").innerHTML = `${LEARN() ? DIFF[diff] : `Nivå ${level} av 5 · +${stake} ${COIN()}`}<br>${member(s) ? `<b>${esc(member(s))}</b> (${esc(s.name)})` : esc(s.name)}`;
   $("chalResult").textContent = "";
   hintFn = null; $("hintBtn").disabled = false;
+  // nivå 2, 4 og 5 er uten hint
+  $("hintBtn").parentElement.style.display = !LEARN() && level && !LEVEL_HINT[level - 1] ? "none" : "";
   $("chalDlg").classList.add("open");
 }
 // hver oppgave setter sitt eget hint; returnerer false når det ikke er flere hint å gi
@@ -1220,7 +1186,7 @@ function paintPlay() {
   $("playSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.p === setup.play));
   $("setupIntro").textContent = LEARN()
     ? "Øvemodus: kjør én runde rundt veien og løs oppgaven der du stopper. Ingen mynter og ingen vinner, alle øver og alle kommer rundt. På lag bytter dere på: hver oppgave går til nestemann."
-    : "Konkurranse: hjulet bestemmer hvem som begynner, og veien går rundt og rundt. Alle starter med 10 mynter. Løs oppgaven der du stopper: lett gir 1 mynt, vanskelig gir 3. Svarer du riktig på en ledig rute, kan du kjøpe den. Lander noen på huset ditt, betaler de prisen til deg. Når alle rutene har hus, vinner den som først har 50 mynter. På lag bytter dere på: hver oppgave går til nestemann.";
+    : "Konkurranse: hjulet bestemmer hvem som begynner, og veien går rundt og rundt. Alle starter med 10 mynter. Tallet på hver rute er nivået, fra 1 (lett) til 5 (vanskelig). Løser du oppgaven, får du like mange mynter som tallet. Er ruta ledig, kjøper du den ved å løse oppgaven og bygger et hus. Lander noen på huset ditt, betaler de tallet til deg. Når alle rutene har hus, vinner den som først har 50 mynter. På lag bytter dere på: hver oppgave går til nestemann.";
 }
 $("playSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.play = b.dataset.p; saveSetup(); paintPlay(); });
 paintPlay();
