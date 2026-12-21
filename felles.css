@@ -234,3 +234,19 @@ img.av { border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .av-grid button { padding: 3px; height: 52px; }
 .av-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
 .ranking .medal .ico { width: 1.3em; height: 1.3em; }
+
+/* ---------- ASK: fargekoder etter ordklasse, og lys på kortet som leses ---------- */
+[data-aac], .wcard[data-role] { outline: 6px solid var(--ac, transparent); outline-offset: -6px; }
+[data-aac="s"], .wcard[data-role="s"] { --ac: #F6C453; }
+[data-aac="v"], .wcard[data-role="v"] { --ac: #3DBE6E; }
+[data-aac="o"], .wcard[data-role="o"] { --ac: #F28C28; }
+[data-aac="p"], .wcard[data-role="p"] { --ac: #9B6BD6; }
+.aac-now { transform: translateY(-8px) scale(1.06) !important; filter: drop-shadow(0 0 14px var(--ac, #F6C453)); transition: transform .2s, filter .2s; }
+.aac-tap { animation: aacTap .35s; }
+@keyframes aacTap { 50% { transform: scale(.94); } }
+.aac-legend { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; font-size: 16px; font-weight: bold; color: var(--muted); }
+.aac-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.aac-legend i { width: 18px; height: 18px; border-radius: 6px; border: 4px solid var(--ac); background: #fff; }
+.aac-read { margin-left: 10px; vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) { .aac-now { transform: none !important; } .aac-tap { animation: none; } }
+@media print { .aac-legend, .aac-read, #aacTale { display: none !important; } }

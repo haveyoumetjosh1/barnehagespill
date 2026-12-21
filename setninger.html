@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bildesetninger</title>
-<link rel="stylesheet" href="felles.css?v=5">
+<link rel="stylesheet" href="felles.css?v=6">
 <script src="storskjerm.js?v=2"></script>
 <style>
   body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
@@ -77,10 +77,12 @@
 
 <div class="stage">
   <div class="help" id="help"></div>
+  <div id="legend"></div>
   <div class="row" id="sent"></div>
   <div class="row hide" id="slots"></div>
   <div class="row small tap hide" id="pool"></div>
   <div class="bar">
+    <button class="btn" id="readBtn">Les høyt</button>
     <button class="btn hide" id="showBtn">Vis setningen</button>
     <span class="say hide" id="say"></span>
     <button class="btn primary big-btn" id="nextBtn">Ny setning</button>
@@ -102,7 +104,8 @@
 <canvas id="confetti"></canvas>
 
 <script src="kunst.js?v=12"></script>
-<script src="setninger-data.js?v=1"></script>
+<script src="aac.js?v=2"></script>
+<script src="setninger-data.js?v=2"></script>
 <script>
 const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
 const $ = id => document.getElementById(id);
@@ -126,7 +129,7 @@ function setMode(m) {
 let roundTimer = null;
 function newRound() {
   clearTimeout(roundTimer); roundTimer = null;
-  busy = false; closePop();
+  busy = false; closePop(); AAC.stop();
   sent = SETN.make(level, mode === "hull" || (mode === "rekke" && level > 0), sent && SETN.text(sent));
   $("say").classList.add("hide"); $("say").textContent = SETN.text(sent);
   ["slots", "pool", "showBtn"].forEach(id => $(id).classList.add("hide"));
@@ -145,7 +148,7 @@ function renderLes() {
 }
 function openPop(card, i) {
   const list = SETN.swaps(sent, i), pop = $("pop");
-  pop.innerHTML = list.map((y, k) => `<button data-k="${k}" class="${y.key === sent[i].key ? "on" : ""}">${SETN.pic(y)}${SETN.esc(y.w)}</button>`).join("");
+  pop.innerHTML = list.map((y, k) => `<button data-k="${k}" class="${y.key === sent[i].key ? "on" : ""}" data-aac="${y.role}" data-say="${SETN.esc(y.w)}">${SETN.pic(y)}${SETN.esc(y.w)}</button>`).join("");
   pop.style.gridTemplateColumns = `repeat(${Math.min(4, list.length)}, 96px)`;
   pop.classList.add("open");
   const Z = ZM(), r = card.getBoundingClientRect(), w = pop.offsetWidth * Z, h = pop.offsetHeight * Z;
@@ -204,8 +207,22 @@ function renderHull() {
 function win(from) {
   busy = true; score++; $("score").textContent = score;
   confetti(120, from); showBanner(pick(NICE));
-  roundTimer = setTimeout(newRound, 2600);
+  // hele setningen leses høyt før neste runde
+  if (AAC.on) {
+    const t = setTimeout(() => readSentence().then(() => { if (roundTimer === t) roundTimer = setTimeout(newRound, 1200); }), 700);
+    roundTimer = t;
+  } else roundTimer = setTimeout(newRound, 2600);
 }
+// kortene i setningen, i riktig rekkefølge (et tomt hull tas med og lyser opp uten ord)
+function sentenceCards() {
+  const box = mode === "rekke" ? $("slots") : $("sent");
+  return [...box.children].map(x => x.classList.contains("wcard") ? x : (x.querySelector(".wcard") || x));
+}
+function readSentence() {
+  if (mode === "rekke" && $("slots").querySelector(".slot:not(.filled)")) return AAC.readText(SETN.text(sent));
+  return AAC.readCards(sentenceCards());
+}
+$("readBtn").onclick = () => readSentence();
 $("nextBtn").onclick = newRound;
 
 /* ---------- utskrift ---------- */
@@ -240,6 +257,7 @@ function tick() {
 document.querySelectorAll("#levels button").forEach(b => b.onclick = () => setLevel(+b.dataset.level));
 document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
 document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === level));
+$("legend").innerHTML = AAC.legend(["s", "v", "o"]);
 setMode(mode);
 </script>
 <script src="lyd.js?v=1"></script>

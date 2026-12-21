@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Memory</title>
-<link rel="stylesheet" href="felles.css?v=5">
+<link rel="stylesheet" href="felles.css?v=6">
 <script src="storskjerm.js?v=2"></script>
 <style>
   body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
@@ -91,6 +91,7 @@
 <div id="printArea"></div>
 
 <script src="kunst.js?v=12"></script>
+<script src="aac.js?v=2"></script>
 <script src="kategori-data.js?v=1"></script>
 <script>
 const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
@@ -121,7 +122,7 @@ function newGame() {
   grid = { rows, cols };
   fitBoard();
   $("board").innerHTML = cards.map((c, i) => `<button class="mcard" data-i="${i}" aria-label="kort"><div class="in">
-    <div class="face back">${ART.svg("stjerneHvit")}</div><div class="face front">${KAT.art(c.k)}${KAT.navn(c.k)}</div></div></button>`).join("");
+    <div class="face back">${ART.svg("stjerneHvit")}</div><div class="face front" data-aac="o">${KAT.art(c.k)}${KAT.navn(c.k)}</div></div></button>`).join("");
   $("board").querySelectorAll(".mcard").forEach(b => b.onclick = () => flip(b));
   drawTeams();
   fitBoard();
@@ -145,6 +146,7 @@ function flip(b) {
   const c = cards[+b.dataset.i];
   if (lock || b.classList.contains("up") || b.classList.contains("done")) return;
   b.classList.add("up"); open.push(b);
+  AAC.say(KAT.navn(c.k)); // ASK: ordet sies når kortet snus
   if (open.length < 2) return;
   moves++; lock = true;
   const [a, z] = open.map(x => cards[+x.dataset.i]);

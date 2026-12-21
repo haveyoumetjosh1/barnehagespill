@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hvor er katten?</title>
-<link rel="stylesheet" href="felles.css?v=5">
+<link rel="stylesheet" href="felles.css?v=6">
 <script src="storskjerm.js?v=2"></script>
 <style>
   body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
@@ -17,6 +17,7 @@
     transition: transform .15s; border: none; }
   .choice:hover { transform: translateY(-4px); }
   .choice .art { width: 100%; height: auto; display: block; }
+  .choice .plabel { display: block; font: inherit; font-weight: bold; font-size: clamp(16px, calc(2.2 * var(--vh)), 24px); color: var(--ink); padding: 2px 0 4px; }
   .choice.wrong { animation: shake .45s; opacity: .35; }
   .choice.right { box-shadow: 0 0 0 6px #1F9E66, 0 6px 0 #D7DEE9; }
   @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
@@ -110,6 +111,7 @@
 <canvas id="confetti"></canvas>
 
 <script src="kunst.js?v=12"></script>
+<script src="aac.js?v=2"></script>
 <script src="prep-data.js?v=1"></script>
 <script>
 const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
@@ -127,7 +129,7 @@ function setMode(m) { mode = m; localStorage.setItem("prepMode", m); document.qu
 let roundTimer = null;
 function newRound() {
   clearTimeout(roundTimer); roundTimer = null;
-  busy = false;
+  busy = false; AAC.stop();
   $("choices").classList.toggle("hide", mode !== "velg");
   $("move").classList.toggle("hide", mode !== "flytt");
   if (mode === "velg") roundPick(); else roundMove();
@@ -140,7 +142,7 @@ function roundPick() {
   const n = task.choices.length;
   $("choices").style.gridTemplateColumns = `repeat(${n === 4 ? 2 : n}, auto)`;
   $("choices").style.setProperty("--cw", n === 4 ? "min(calc(30 * var(--vh)), 300px)" : n === 3 ? "min(calc(40 * var(--vh)), 320px)" : "min(calc(46 * var(--vh)), 380px)");
-  $("choices").innerHTML = task.choices.map(p => `<button class="choice" data-p="${p}" aria-label="${ART.prepWords[p]}">${ART.prep(p, task.ref, task.animal)}</button>`).join("");
+  $("choices").innerHTML = task.choices.map(p => `<button class="choice" data-p="${p}" data-aac="p" data-say="${ART.prepWords[p]} ${PREP.refWord(task.ref, p)}" aria-label="${ART.prepWords[p]}">${ART.prep(p, task.ref, task.animal)}<span class="plabel">${ART.prepWords[p]} ${PREP.refWord(task.ref, p)}</span></button>`).join("");
   $("choices").querySelectorAll(".choice").forEach(b => b.onclick = () => {
     if (busy || b.classList.contains("wrong")) return;
     if (b.dataset.p === task.prep) { b.classList.add("right"); win(b); }
@@ -154,6 +156,7 @@ function roundMove() {
   $("say").textContent = task.say;
   showBase();
   $("pet").innerHTML = ART.svg(task.animal);
+  $("pet").dataset.say = PREP.ANIMALS[task.animal]; $("pet").dataset.aac = "s";
   $("pet").className = "pet";
 }
 const showBase = () => { $("scene").innerHTML = ART.scene(task.ref, null, task.animal, true); };
@@ -166,6 +169,7 @@ function placeAt(cx, cy) {
   if (!zone) return false;
   $("scene").innerHTML = ART.scene(task.ref, zone, task.animal);
   $("pet").classList.add("gone");
+  AAC.say(`${PREP.cap(PREP.ANIMALS[task.animal])} er ${ART.prepWords[zone]} ${PREP.refWord(task.ref, zone)}`);
   if (zone === task.prep) { win($("scene")); return true; }
   busy = true;
   $("scene").classList.remove("wrong"); void $("scene").offsetWidth; $("scene").classList.add("wrong");
@@ -196,8 +200,15 @@ $("scene").addEventListener("click", ev => { if (mode === "flytt") placeAt(ev.cl
 function win(from) {
   busy = true; score++; $("score").textContent = score;
   confetti(130, from); showBanner(pick(NICE));
-  roundTimer = setTimeout(newRound, 2600);
+  if (mode === "velg") readThenNext(task.say, 2600); else roundTimer = setTimeout(newRound, 3000);
 }
+// ASK: les en setning høyt etter riktig svar, og vent med neste runde til stemmen er ferdig
+function readThenNext(text, wait) {
+  if (!AAC.on) { roundTimer = setTimeout(newRound, wait); return; }
+  const t = setTimeout(() => AAC.readText(text).then(() => { if (roundTimer === t) roundTimer = setTimeout(newRound, 1200); }), 600);
+  roundTimer = t;
+}
+
 $("nextBtn").onclick = newRound;
 
 /* ---------- utskrift ---------- */

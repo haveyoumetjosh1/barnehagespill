@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sorter og finn</title>
-<link rel="stylesheet" href="felles.css?v=5">
+<link rel="stylesheet" href="felles.css?v=6">
 <script src="storskjerm.js?v=2"></script>
 <style>
   body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
@@ -129,6 +129,7 @@
 <canvas id="confetti"></canvas>
 
 <script src="kunst.js?v=12"></script>
+<script src="aac.js?v=2"></script>
 <script src="kategori-data.js?v=1"></script>
 <script>
 const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
@@ -152,7 +153,7 @@ document.querySelectorAll("#modes button").forEach(b => b.onclick = () => { mode
 document.querySelectorAll("#sets button").forEach(b => b.onclick = () => { setId = b.dataset.set; localStorage.setItem("katSet", setId); newRound(); });
 
 function newRound() {
-  clearTimeout(roundTimer); roundTimer = null; busy = false; mark();
+  clearTimeout(roundTimer); roundTimer = null; busy = false; mark(); AAC.stop();
   $("sortView").classList.toggle("hide", mode !== "sorter");
   $("oddView").classList.toggle("hide", mode !== "passer");
   if (mode === "sorter") roundSort(); else roundOdd();
@@ -164,8 +165,8 @@ const basketHead = c => c.form ? `<div class="bhead">${ART.form(c.form, "bla")}$
 function roundSort() {
   task = KAT.sortTask(setId, level); sel = null;
   $("say").textContent = "Legg tingene i riktig kurv: " + task.cats.map(c => c.navn.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " og $1") + ".";
-  $("pile").innerHTML = task.items.map((it, i) => `<button class="item" data-i="${i}">${KAT.art(it.k)}${KAT.navn(it.k)}</button>`).join("");
-  $("baskets").innerHTML = task.cats.map(c => `<div class="basket" data-c="${c.id}"><div class="in"></div>${ART.kurv(c.farge, "kurvart")}${basketHead(c)}</div>`).join("");
+  $("pile").innerHTML = task.items.map((it, i) => `<button class="item" data-i="${i}" data-aac="o" data-say="${KAT.navn(it.k)}">${KAT.art(it.k)}${KAT.navn(it.k)}</button>`).join("");
+  $("baskets").innerHTML = task.cats.map(c => `<div class="basket" data-c="${c.id}" data-say="${c.navn}"><div class="in"></div>${ART.kurv(c.farge, "kurvart")}${basketHead(c)}</div>`).join("");
   // bunken beholder høyden sin, så kurvene ikke hopper opp når tingene blir færre
   $("pile").style.minHeight = ""; $("pile").style.minHeight = $("pile").offsetHeight + "px";
   document.querySelectorAll("#pile .item").forEach(setupItem);
@@ -228,7 +229,7 @@ function roundOdd() {
   const n = task.items.length, cols = n <= 4 ? n : n === 5 ? 5 : 3;
   $("odd").style.gridTemplateColumns = `repeat(${cols}, auto)`;
   $("odd").style.setProperty("--cw", n <= 4 ? "min(calc(34 * var(--vh)), calc(21 * var(--vw)), 250px)" : n === 5 ? "min(calc(30 * var(--vh)), calc(17 * var(--vw)), 220px)" : "min(calc(25 * var(--vh)), calc(24 * var(--vw)), 210px)");
-  $("odd").innerHTML = task.items.map(k => `<button class="ocard" data-k="${k}">${KAT.art(k)}${KAT.navn(k)}</button>`).join("");
+  $("odd").innerHTML = task.items.map(k => `<button class="ocard" data-k="${k}" data-aac="o" data-say="${KAT.navn(k)}">${KAT.art(k)}${KAT.navn(k)}</button>`).join("");
   $("odd").querySelectorAll(".ocard").forEach(b => b.onclick = () => {
     if (busy || b.classList.contains("wrong")) return;
     if (b.dataset.k === task.odd) { b.classList.add("right"); $("why").textContent = task.why; win(b, 3600); }

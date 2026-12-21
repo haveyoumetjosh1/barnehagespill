@@ -55,7 +55,7 @@
   const text = s => s.map(x => x.w).join(" ");
   // bilde + ord til ett ord i setningen
   const pic = x => x.who ? ART.act(x.key, x.who) : ART.svg(x.key);
-  const cardHTML = (x, cls = "") => `<div class="wcard ${cls}" data-role="${x.role}" data-key="${x.key}">${pic(x)}<span>${esc(x.w)}</span></div>`;
+  const cardHTML = (x, cls = "") => `<div class="wcard ${cls}" data-role="${x.role}" data-key="${x.key}" data-say="${esc(x.w)}">${pic(x)}<span>${esc(x.w)}</span></div>`;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   // valg til hullet: det riktige og noen som IKKE passer (så bare ett svar er riktig)
