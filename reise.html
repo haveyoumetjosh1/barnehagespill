@@ -304,7 +304,7 @@ async function fetchRoute(mode, a, b) {
   RUTER.set(k, res); saveRuter(); RC = null;
   renderList();
   const hitR = sel.map(routeOf).filter(r => r && r.legs.some(l => rkey(l.mode, l.a, l.b) === k));
-  if (hitR.length) { hitR.forEach(r => animAt.set(r.key, performance.now())); showInfo(); }
+  if (hitR.length) { hitR.forEach(r => animAt.set(r.key, performance.now())); showInfo(); if (!flight) fitAll(); }
   draw();
 }
 /* ---------- byen eller kommunen rundt hvert reisemål (fra OpenStreetMap) ---------- */
@@ -673,7 +673,7 @@ function refreshSel(fly) {
   $("legModes").classList.toggle("show", on);
   if (on) {
     showInfo();
-    if (fly) flyToPoints([home.ll, ...rs.flatMap(r => r.stops.map(t => t.ll))]);
+    if (fly) fitAll();
   }
   renderList(); draw();
 }
@@ -849,24 +849,84 @@ function render(now) {
     }
     ctx.globalAlpha = 1;
   }
-  // nåler: nummer i nålen når eleven har flere steder, navnet over det siste stedet
+  // nåler: nummer i nålen når eleven har flere steder, navnet over det siste stedet.
+  // Nåler som ville ligget oppå hverandre, legges side om side med en strek ned til stedet.
+  const items = [];
   for (const r of rs) {
-    const on = isSel(r.key), faded = sel.length && !on, many = r.stops.length > 1;
-    ctx.globalAlpha = faded ? .45 : 1;
+    const on = isSel(r.key), many = r.stops.length > 1;
     r.stops.forEach((t, i) => {
       if (!visible(t.ll)) return;
-      const [x, y] = proj(t.ll), k = on ? 1.25 : 1;
-      pin(x, y, r.color, k, many ? i + 1 : 0);
-      if (i === r.stops.length - 1) pill(r.who, x, y - (on ? 50 : 42), r.color, "#fff", on ? 18 : 15);
-      else if (on) pill(t.place, x, y - 50, "#fff", r.color, 14);
+      const [x, y] = proj(t.ll), last = i === r.stops.length - 1;
+      const label = last ? r.who : on ? t.place : "", size = last ? (on ? 18 : 15) : 14;
+      ctx.font = `bold ${size}px ${FONT}`;
+      const w = Math.max(on ? 36 : 30, label ? ctx.measureText(label).width + size * .9 : 0);
+      items.push({ r, t, i, on, faded: sel.length && !on, num: many ? i + 1 : 0, x, y, px: x, py: y, label, size, w, last });
     });
-    ctx.globalAlpha = 1;
   }
+  pinPos.clear();
+  for (const g of clusters(items, 30)) {
+    if (g.length < 2) continue;
+    const cx = d3.mean(g, d => d.x), cy = d3.mean(g, d => d.y), ROW = 5;
+    for (let row = 0; row * ROW < g.length; row++) {
+      const part = g.slice(row * ROW, row * ROW + ROW), tot = d3.sum(part, d => d.w + 8);
+      let x0 = cx - tot / 2;
+      part.forEach(d => { d.px = x0 + (d.w + 8) / 2; d.py = cy - 22 - row * 74; x0 += d.w + 8; });
+    }
+  }
+  // det som fortsatt overlapper (nål med navn, og huset hjemme), skyves fra hverandre
+  const boxes = items.map(d => ({ d, w: d.w / 2 + 3, up: d.label ? (d.on ? 64 : 56) : (d.on ? 46 : 38), dn: 3 }));
+  if (visible(home.ll)) { const [hx, hy] = proj(home.ll); boxes.push({ fixed: true, x: hx, y: hy, w: 34, up: 18, dn: 40 }); }
+  const bx = b => b.fixed ? b.x : b.d.px, by = b => b.fixed ? b.y : b.d.py;
+  for (let it = 0; it < 40; it++) {
+    let moved = false;
+    for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
+      const A = boxes[a], Bb = boxes[b];
+      if (A.fixed && Bb.fixed) continue;
+      const ox = Math.min(bx(A) + A.w, bx(Bb) + Bb.w) - Math.max(bx(A) - A.w, bx(Bb) - Bb.w);
+      const oy = Math.min(by(A) + A.dn, by(Bb) + Bb.dn) - Math.max(by(A) - A.up, by(Bb) - Bb.up);
+      if (ox <= 0 || oy <= 0) continue;
+      moved = true;
+      const share = A.fixed || Bb.fixed ? 1 : .5, mv = (b2, k) => { if (!b2.fixed) { if (ox < oy) b2.d.px += k * (ox * share + .5); else b2.d.py += k * (oy * share + .5); } };
+      const sA = ox < oy ? Math.sign(bx(A) - bx(Bb)) || -1 : Math.sign(by(A) - by(Bb)) || -1;
+      mv(A, sA); mv(Bb, -sA);
+    }
+    if (!moved) break;
+  }
+  for (const d of items) { // strek fra stedet til nålen som er flyttet
+    if (Math.hypot(d.px - d.x, d.py - d.y) < 3) continue;
+    ctx.globalAlpha = d.faded ? .45 : 1;
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.px, d.py); ctx.stroke();
+    ctx.strokeStyle = d.r.color; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.px, d.py); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(d.x, d.y, 6, 0, 7); ctx.fill();
+    ctx.fillStyle = d.r.color; ctx.beginPath(); ctx.arc(d.x, d.y, 4, 0, 7); ctx.fill();
+  }
+  for (const d of items) {
+    ctx.globalAlpha = d.faded ? .45 : 1;
+    pin(d.px, d.py, d.r.color, d.on ? 1.25 : 1, d.num);
+    if (d.last) pill(d.label, d.px, d.py - (d.on ? 50 : 42), d.r.color, "#fff", d.size);
+    else if (d.on) pill(d.label, d.px, d.py - 50, "#fff", d.r.color, d.size);
+    pinPos.set(d.t.id, [d.px, d.py]);
+  }
+  ctx.globalAlpha = 1;
   // hjemme
   if (visible(home.ll)) { const [x, y] = proj(home.ll); house(x, y); pill("Hjemme", x, y + 26, "#1E2A4A", "#fff", 14); }
   // punkt valgt ved klikk
   if (picked && tempMark && visible(tempMark)) { const [x, y] = proj(tempMark); pin(x, y, "#1E2A4A", 1); }
   if (flight || animating) draw();
+}
+// hvor hver nål faktisk ble tegnet (for klikk)
+const pinPos = new Map();
+// grupper punkter som ligger nærmere enn d piksler (også i kjede)
+function clusters(items, d) {
+  const out = [], seen = new Set();
+  for (const a of items) {
+    if (seen.has(a)) continue;
+    const g = [a]; seen.add(a);
+    for (let k = 0; k < g.length; k++) for (const b of items) if (!seen.has(b) && Math.hypot(g[k].x - b.x, g[k].y - b.y) < d) { seen.add(b); g.push(b); }
+    g.sort((p, q) => p.x - q.x);
+    out.push(g);
+  }
+  return out;
 }
 function pin(x, y, c, k, num) {
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
@@ -906,9 +966,28 @@ function stepFlight(now) {
 }
 function showAll() {
   stopTour(); select(null);
-  if (trips.length) flyToPoints([home.ll, ...trips.map(t => t.ll)]); else go("verden");
+  if (trips.length) fitAll(); else go("verden");
+}
+// alt som skal synes: hjemme, alle nålene og rutene til elevene i fokus
+function fitAll() {
+  const pts = [home.ll];
+  for (const r of routes()) {
+    if (sel.length && !isSel(r.key)) continue;
+    r.stops.forEach(t => pts.push(t.ll));
+    if (isSel(r.key)) for (const L of r.legs) if (L.c) for (let i = 0; i < L.c.length; i += Math.max(1, Math.floor(L.c.length / 60))) pts.push(L.c[i]);
+  }
+  flyToPoints(pts);
+}
+// den ledige delen av kartet (uten infostripe, reisemåte-kortet og knappene), med plass til nål og navn
+function freeBox() {
+  const on = sel.length > 0, lm = $("legModes");
+  const left = on && lm.offsetWidth ? lm.offsetLeft + lm.offsetWidth + 40 : 60;
+  return { x0: left, x1: W - 60, y0: (on ? 84 : 0) + 80, y1: H - 70 };
 }
 function flyToPoints(pts) {
+  // nøyaktig: finn midtpunkt og zoom der alle punktene fyller den ledige delen av kartet
+  const fit = fitView(pts);
+  if (fit) { flyTo(fit[0], fit[1]); markView(null); return; }
   // midtpunktet mellom de to punktene som ligger lengst fra hverandre
   let a = 0, p = pts[0], q = pts[0];
   for (const x of pts) for (const y of pts) { const d = d3.geoDistance(x, y); if (d > a) { a = d; p = x; q = y; } }
@@ -917,6 +996,30 @@ function flyToPoints(pts) {
   const reach = Math.max(...pts.map(x => d3.geoDistance(c, x)));
   flyTo(c, fitScale(2 * reach) * (a > 2.6 ? .9 : 1));
   markView(null);
+}
+function fitView(pts) {
+  if (!pts.length) return null;
+  const B = freeBox(), bw = B.x1 - B.x0, bh = B.y1 - B.y0;
+  if (bw < 80 || bh < 80) return null;
+  const T = proj.translate(), P = d3.geoOrthographic().clipAngle(null).translate(T);
+  let c = d3.geoCentroid({ type: "MultiPoint", coordinates: pts }), s = 1;
+  if (!isFinite(c[0])) c = pts[0];
+  for (let it = 0; it < 4; it++) {
+    P.rotate([-c[0], -c[1]]).scale(1);
+    if (pts.some(p => d3.geoDistance(p, c) > 1.35)) return null; // for spredt: bruk hele kloden
+    const u = pts.map(p => P(p)), ux = u.map(q => q[0] - T[0]), uy = u.map(q => q[1] - T[1]);
+    const w = (d3.max(ux) - d3.min(ux)) || 1e-4, h = (d3.max(uy) - d3.min(uy)) || 1e-4;
+    s = Math.max(worldS(), Math.min(maxS(), R() * 40, bw / w, bh / h));
+    // flytt midtpunktet slik at punktene havner midt i den ledige delen
+    P.scale(s);
+    const mx = (d3.max(ux) + d3.min(ux)) / 2 * s + T[0], my = (d3.max(uy) + d3.min(uy)) / 2 * s + T[1];
+    const dx = mx - (B.x0 + B.x1) / 2, dy = my - (B.y0 + B.y1) / 2;
+    if (Math.hypot(dx, dy) < .5) break;
+    const nc = P.invert([T[0] + dx, T[1] + dy]);
+    if (!nc || !isFinite(nc[0])) break;
+    c = nc;
+  }
+  return [c, s];
 }
 function flyToPlace(p) { flyTo(p.ll, Math.max(proj.scale(), p.no ? R() * 3.2 : R() * 1.2)); markView(null); }
 const VIEWS = {
@@ -969,7 +1072,7 @@ cv.addEventListener("pointerup", ev => {
     return;
   }
   // traff en nål?
-  const hit = trips.filter(t => visible(t.ll)).map(t => { const q = proj(t.ll); return { t, d: Math.hypot(q[0] - p[0], q[1] - 24 - p[1]) }; }).sort((a, b) => a.d - b.d)[0];
+  const hit = trips.filter(t => visible(t.ll)).map(t => { const q = pinPos.get(t.id) || proj(t.ll); return { t, d: Math.hypot(q[0] - p[0], q[1] - 24 - p[1]) }; }).sort((a, b) => a.d - b.d)[0];
   if (hit && hit.d < 26) toggleSel(keyOf(hit.t.who));
   else if (sel.length) { stopTour(); select(null); } // klikk utenfor en nål: se alle punktene
 });
@@ -1011,7 +1114,7 @@ fillPlaces(); renderList(); formState();
     try { const pre = topojson.presimplify(topo); FAST = mk(topojson.simplify(pre, topojson.quantile(pre, .12))); } catch (e) { FAST = FULL; }
     $("loading").remove();
     resize();
-    go("verden");
+    if (trips.length) fitAll(); else go("verden"); // start med alle nålene i bildet
   }).catch(() => { $("loading").textContent = "Kartet trenger internett. Sjekk nettet og last siden på nytt."; });
 }
 </script>
