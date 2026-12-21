@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lekeveien</title>
 <link rel="stylesheet" href="felles.css?v=6">
-<script src="storskjerm.js?v=2"></script>
+<script src="storskjerm.js?v=3"></script>
 <style>
   body { height: calc(100 * var(--vh)); display: flex; flex-direction: column; overflow: hidden; }
   .emoji, .prop, .tile .ic, .av { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
@@ -64,7 +64,8 @@
   .center-sign small { display: block; font-size: 19px; opacity: .95; margin-top: 6px; }
   /* lykkehjul: hvem starter? */
   .spinp { text-align: center; width: min(620px, calc(94 * var(--vw))); }
-  .wheelbox { position: relative; width: min(440px, calc(52 * var(--vh))); aspect-ratio: 1; margin: 10px auto 16px; }
+  #wheelDlg { align-items: center; }
+  .wheelbox { position: relative; width: min(400px, calc(48 * var(--vh)), calc(80 * var(--vw))); aspect-ratio: 1; margin: 14px auto 16px; }
   .wheelbox svg { width: 100%; height: 100%; transition: transform 4.6s cubic-bezier(.12,.8,.2,1); }
   .wheelbox .pointer { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; z-index: 2;
     border-left: 22px solid transparent; border-right: 22px solid transparent; border-top: 40px solid var(--ink); filter: drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
@@ -338,7 +339,6 @@
     <div class="colors" id="gColors"></div>
   </div>
   <div class="row-opts"><button class="btn" id="addBtn">＋ Legg til</button><span class="note" id="countNote"></span></div>
-  <p class="note">Bilder og dyr velges i Konkurranse (Stav ordet / Finn-spillene) og brukes her også.</p>
   <div class="actions"><button class="btn primary" id="startBtn">Start spillet!</button></div>
 </div></div>
 
@@ -1185,8 +1185,8 @@ $("modeSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.m
 function paintPlay() {
   $("playSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.p === setup.play));
   $("setupIntro").textContent = LEARN()
-    ? "Øvemodus: kjør én runde rundt veien og løs oppgaven der du stopper. Ingen mynter og ingen vinner, alle øver og alle kommer rundt. På lag bytter dere på: hver oppgave går til nestemann."
-    : "Konkurranse: hjulet bestemmer hvem som begynner, og veien går rundt og rundt. Alle starter med 10 mynter. Tallet på hver rute er nivået, fra 1 (lett) til 5 (vanskelig). Løser du oppgaven, får du like mange mynter som tallet. Er ruta ledig, kjøper du den ved å løse oppgaven og bygger et hus. Lander noen på huset ditt, betaler de tallet til deg. Når alle rutene har hus, vinner den som først har 50 mynter. På lag bytter dere på: hver oppgave går til nestemann.";
+    ? "Øvemodus: kjør én runde og løs oppgavene. Ingen mynter og ingen vinner."
+    : "Konkurranse: løs oppgaven der du stopper og få like mange mynter som tallet på ruta (1 lett, 5 vanskelig). Løser du en ledig rute, får du huset. Når alle rutene har hus, vinner den som først har 50 mynter.";
 }
 $("playSeg").querySelectorAll("button").forEach(b => b.onclick = () => { setup.play = b.dataset.p; saveSetup(); paintPlay(); });
 paintPlay();
@@ -1249,14 +1249,14 @@ function whoStarts() {
   if (REDUCE) $("wheel").style.transition = "none";
 }
 
-function newGame() {
+function newGame(spin = true) {
   buildTiles(); drawBoard();
   turn = 0; finishCount = 0; busy = false; phase2 = false; $("rollBtn").disabled = false;
   sides.forEach(x => { x.lapDone = false; });
   paintCenter();
   cam = { mode: "2d", O: [BW / 2, BH / 2] }; applyCam(0);
   placeTokens(); renderSide();
-  whoStarts();
+  if (spin) whoStarts();
 }
 $("rollBtn").onclick = playTurn;
 document.addEventListener("keydown", e => {
@@ -1306,7 +1306,7 @@ function tick() {
 }
 
 // start: vis et brett bak oppsettet
-makeSides(); newGame(); renderGarage();
+makeSides(); newGame(false); renderGarage(); // hjulet snurrer først når spillet startes
 </script>
 <script src="lyd.js?v=1"></script>
 </body>

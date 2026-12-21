@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lykkehjulet</title>
 <link rel="stylesheet" href="felles.css?v=6">
-<script src="storskjerm.js?v=2"></script>
+<script src="storskjerm.js?v=3"></script>
 <style>
   /* hjulet fyller hele skjermen; innstillingene ligger bak skiftenøkkelen */
   .game { position: relative; padding: 10px 16px 14px; }
@@ -25,7 +25,7 @@
 
   /* ---------- hjulet ---------- */
   .wheel-side { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-  .wheel-wrap { width: min(100%, calc((100 * var(--vh) - 210px) * 230 / 240)); min-width: 260px; aspect-ratio: 230 / 240; position: relative; }
+  .wheel-wrap { width: min(100%, calc((100 * var(--vh) - 270px) * 230 / 240)); min-width: 260px; aspect-ratio: 230 / 240; position: relative; }
   .wheel-wrap.empty #wheel { cursor: pointer; }
   #wheel { width: 100%; height: 100%; display: block; cursor: pointer; overflow: visible; }
   #wheel text { font-family: inherit; font-weight: bold; fill: #fff; stroke: rgba(30,42,74,.35); stroke-width: 1.4px; paint-order: stroke; }
