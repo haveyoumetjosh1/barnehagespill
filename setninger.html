@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bildesetninger</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 10px 14px 24px; }
+  .help { color: var(--muted); font-size: 18px; text-align: center; min-height: 26px; }
+  .help b { color: var(--ink); }
+  .row { display: flex; gap: clamp(10px, calc(2 * var(--vw)), 26px); justify-content: center; align-items: flex-end; flex-wrap: wrap; }
+  .wcard { --s: min(calc(26 * var(--vw)), calc(30 * var(--vh)), 260px); width: var(--s); background: var(--surface); border-radius: 22px; padding: 10px 10px 8px;
+    text-align: center; font-weight: bold; font-size: calc(var(--s) * .14); color: var(--ink); user-select: none;
+    box-shadow: 0 6px 0 #D7DEE9; position: relative; }
+  .wcard .art { width: 100%; height: auto; display: block; }
+  .wcard span { display: block; line-height: 1.2; margin-top: 2px; }
+  .tap .wcard, .wcard.tap { cursor: pointer; transition: transform .15s; }
+  .tap .wcard:hover, .wcard.tap:hover { transform: translateY(-4px); }
+  .small .wcard { --s: min(calc(19 * var(--vw)), calc(22 * var(--vh)), 190px); }
+  .slot { --s: min(calc(26 * var(--vw)), calc(30 * var(--vh)), 260px); width: var(--s); aspect-ratio: 1 / 1.16; border: 4px dashed #B8C0CE; border-radius: 22px;
+    display: flex; align-items: center; justify-content: center; color: #B8C0CE; font-size: calc(var(--s) * .4); font-weight: bold; }
+  .slot.filled { border: none; aspect-ratio: auto; }
+  .slot.next { border-color: var(--cheer); color: var(--cheer); }
+  .wcard.wrong { animation: shake .45s; opacity: .35; }
+  .wcard.used { visibility: hidden; }
+  .wcard.right { box-shadow: 0 0 0 5px #1F9E66, 0 6px 0 #D7DEE9; }
+  @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+  .say { font-size: 22px; font-weight: bold; color: var(--ink); background: var(--surface); border-radius: 14px; padding: 8px 16px; }
+  .score { color: var(--muted); font-size: 17px; } .score b { color: var(--ink); }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .big-btn { font-size: 22px; padding: 14px 28px; }
+  /* bytt ord: liten meny med bilder */
+  .pop { position: fixed; z-index: 30; background: var(--surface); border-radius: 18px; padding: 10px; box-shadow: 0 10px 30px rgba(30,42,74,.25);
+    display: none; grid-template-columns: repeat(4, 96px); gap: 8px; max-width: calc(96 * var(--vw)); max-height: calc(70 * var(--vh)); overflow: auto; }
+  .pop.open { display: grid; }
+  .pop button { font: inherit; font-size: 14px; font-weight: bold; border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 4px; cursor: pointer; color: var(--ink); }
+  .pop button.on { border-color: var(--ink); }
+  .pop .art { width: 100%; height: auto; display: block; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html" id="navLes">Bildesetninger</a>
+  <a href="setninger.html?mode=hull" id="navHull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="toolbar">
+  <div class="setting">Nivå
+    <div class="seg" id="levels">
+      <button data-level="0">Lett</button><button data-level="1">Middels</button><button data-level="2">Vanskelig</button>
+    </div>
+  </div>
+  <div class="setting">Spill
+    <div class="seg" id="modes">
+      <button data-mode="les">Les sammen</button><button data-mode="rekke">Sett i rekkefølge</button><button data-mode="hull">Setning med hull</button>
+    </div>
+  </div>
+  <button class="btn" id="printBtn">Skriv ut</button>
+</div>
+
+<div class="stage">
+  <div class="help" id="help"></div>
+  <div class="row" id="sent"></div>
+  <div class="row hide" id="slots"></div>
+  <div class="row small tap hide" id="pool"></div>
+  <div class="bar">
+    <button class="btn hide" id="showBtn">Vis setningen</button>
+    <span class="say hide" id="say"></span>
+    <button class="btn primary big-btn" id="nextBtn">Ny setning</button>
+    <span class="score" id="scoreBox">Riktige: <b id="score">0</b></span>
+  </div>
+</div>
+
+<div class="pop" id="pop"></div>
+<div class="dialog" id="printDlg"><div class="panel">
+  <div class="panel-head"><h2>Skriv ut setningsstrimler</h2><button class="btn" id="printClose">Lukk</button></div>
+  <p>Store bilder med ordet under, to strimler på hvert liggende A4-ark. Klipp gjerne bildene fra hverandre så barna kan legge dem i riktig rekkefølge.</p>
+  <div class="print-pick" style="display:grid;gap:10px">
+    <button class="btn" id="printOne">Bare denne setningen</button>
+    <button class="btn" id="printSix">6 tilfeldige setninger (3 ark)</button>
+    <button class="btn" id="printGap">6 setninger med hull (3 ark, barna tegner det som mangler)</button>
+  </div>
+</div></div>
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+
+<script src="kunst.js?v=12"></script>
+<script src="setninger-data.js?v=1"></script>
+<script>
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const NICE = ["Riktig!", "Supert!", "Kjempebra!", "Så flink!", "Ja!"];
+let level = +(localStorage.getItem("setnLevel") || 0);
+let mode = new URLSearchParams(location.search).get("mode") === "hull" ? "hull" : (localStorage.getItem("setnMode") === "rekke" ? "rekke" : "les");
+let sent = null, score = 0, busy = false;
+
+function setLevel(l) { level = l; localStorage.setItem("setnLevel", l); document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === l)); newRound(); }
+function setMode(m) {
+  mode = m; if (m !== "hull") localStorage.setItem("setnMode", m);
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  $("navLes").classList.toggle("here", m !== "hull"); $("navHull").classList.toggle("here", m === "hull");
+  document.title = m === "hull" ? "Setning med hull" : "Bildesetninger";
+  history.replaceState(null, "", m === "hull" ? "?mode=hull" : location.pathname);
+  newRound();
+}
+
+// ventetiden før neste runde; nullstilles når en ny runde starter, så den gamle ikke bytter ut den nye
+let roundTimer = null;
+function newRound() {
+  clearTimeout(roundTimer); roundTimer = null;
+  busy = false; closePop();
+  sent = SETN.make(level, mode === "hull" || (mode === "rekke" && level > 0), sent && SETN.text(sent));
+  $("say").classList.add("hide"); $("say").textContent = SETN.text(sent);
+  ["slots", "pool", "showBtn"].forEach(id => $(id).classList.add("hide"));
+  $("scoreBox").classList.toggle("hide", mode === "les");
+  if (mode === "les") renderLes();
+  if (mode === "rekke") renderRekke();
+  if (mode === "hull") renderHull();
+}
+
+/* ---------- Les sammen + bytt ord ---------- */
+function renderLes() {
+  $("help").innerHTML = "Les setningen sammen. <b>Trykk på et bilde</b> for å bytte ordet.";
+  $("sent").className = "row tap";
+  $("sent").innerHTML = sent.map(x => SETN.cardHTML(x)).join("");
+  $("sent").querySelectorAll(".wcard").forEach((c, i) => c.onclick = ev => { ev.stopPropagation(); openPop(c, i); });
+}
+function openPop(card, i) {
+  const list = SETN.swaps(sent, i), pop = $("pop");
+  pop.innerHTML = list.map((y, k) => `<button data-k="${k}" class="${y.key === sent[i].key ? "on" : ""}">${SETN.pic(y)}${SETN.esc(y.w)}</button>`).join("");
+  pop.style.gridTemplateColumns = `repeat(${Math.min(4, list.length)}, 96px)`;
+  pop.classList.add("open");
+  const Z = ZM(), r = card.getBoundingClientRect(), w = pop.offsetWidth * Z, h = pop.offsetHeight * Z;
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) / Z + "px";
+  pop.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.bottom + 8)) / Z + "px";
+  pop.querySelectorAll("button").forEach(b => b.onclick = ev => { ev.stopPropagation(); sent = SETN.swap(sent, i, list[+b.dataset.k]); closePop(); renderLes(); });
+}
+function closePop() { $("pop").classList.remove("open"); }
+document.addEventListener("pointerdown", ev => { if (!ev.target.closest("#pop") && !ev.target.closest("#sent .wcard")) closePop(); });
+addEventListener("keydown", ev => { if (ev.key === "Escape") closePop(); });
+
+/* ---------- Sett i rekkefølge ---------- */
+function renderRekke() {
+  $("help").innerHTML = "Den voksne leser setningen. <b>Trykk på bildene i riktig rekkefølge.</b>";
+  $("showBtn").classList.remove("hide");
+  $("sent").innerHTML = ""; $("sent").className = "row";
+  const cards = sent.map((x, i) => ({ ...x, i }));
+  // vanskelig: ett ekstra bilde som ikke hører med
+  if (level === 2) { const extra = SETN.make(1, true); const o = extra.find(x => x.role === "o" && !sent.some(y => y.key === x.key)); if (o) cards.push({ ...o, i: -1 }); }
+  let order; do { order = SETN.shuffle(cards); } while (cards.length > 1 && order.every((c, k) => c === cards[k]));
+  $("slots").innerHTML = sent.map((_, k) => `<div class="slot${k === 0 ? " next" : ""}" id="sl${k}">${k + 1}</div>`).join("");
+  $("pool").innerHTML = order.map(x => SETN.cardHTML(x).replace('class="wcard ', `data-i="${x.i}" class="wcard `)).join("");
+  $("slots").classList.remove("hide"); $("pool").classList.remove("hide");
+  let pos = 0;
+  $("pool").querySelectorAll(".wcard").forEach(c => c.onclick = () => {
+    if (busy || c.classList.contains("used")) return;
+    if (+c.dataset.i === pos) {
+      const sl = $("sl" + pos); sl.className = "slot filled"; sl.innerHTML = c.outerHTML; c.classList.add("used");
+      pos++;
+      if ($("sl" + pos)) $("sl" + pos).classList.add("next");
+      if (pos === sent.length) { win(sl); $("say").classList.remove("hide"); }
+    } else { c.classList.remove("wrong"); void c.offsetWidth; c.classList.add("wrong"); setTimeout(() => c.classList.remove("wrong"), 700); }
+  });
+}
+$("showBtn").onclick = () => $("say").classList.toggle("hide");
+
+/* ---------- Setning med hull ---------- */
+function renderHull() {
+  const gi = level === 2 && Math.random() < .5 ? 1 : 2; // vanskelig: noen ganger mangler handlingen
+  const n = [2, 3, 4][level];
+  $("help").innerHTML = gi === 1 ? "Hva gjør de? <b>Trykk på det som passer.</b>" : "Hva mangler? <b>Trykk på det som passer.</b>";
+  $("sent").className = "row";
+  $("sent").innerHTML = sent.map((x, i) => i === gi ? `<div class="slot next" id="gap">?</div>` : SETN.cardHTML(x)).join("");
+  const choices = SETN.gapChoices(sent, gi, n);
+  $("pool").innerHTML = choices.map(x => SETN.cardHTML(x)).join("");
+  $("pool").classList.remove("hide");
+  $("pool").querySelectorAll(".wcard").forEach((c, k) => c.onclick = () => {
+    if (busy || c.classList.contains("wrong")) return;
+    if (choices[k].key === sent[gi].key) {
+      const g = $("gap"); g.className = "slot filled"; g.innerHTML = SETN.cardHTML(sent[gi], "right");
+      c.classList.add("used"); $("say").classList.remove("hide"); win(g);
+    } else { c.classList.remove("wrong"); void c.offsetWidth; c.classList.add("wrong"); }
+  });
+}
+
+function win(from) {
+  busy = true; score++; $("score").textContent = score;
+  confetti(120, from); showBanner(pick(NICE));
+  roundTimer = setTimeout(newRound, 2600);
+}
+$("nextBtn").onclick = newRound;
+
+/* ---------- utskrift ---------- */
+$("printBtn").onclick = () => $("printDlg").classList.add("open");
+$("printClose").onclick = () => $("printDlg").classList.remove("open");
+$("printOne").onclick = () => { $("printDlg").classList.remove("open"); SETN.printStrips([sent]); };
+const many = needObj => { const out = []; let last; for (let i = 0; i < 6; i++) { const s = SETN.make(level, needObj, last); last = SETN.text(s); out.push(s); } return out; };
+$("printSix").onclick = () => { $("printDlg").classList.remove("open"); SETN.printStrips(many(false)); };
+$("printGap").onclick = () => { $("printDlg").classList.remove("open"); SETN.printStrips(many(true), "o"); };
+
+/* ---------- banner og konfetti ---------- */
+let bannerTimer;
+function showBanner(text, ms = 1500) { const b = $("banner"); b.textContent = text; b.classList.add("show"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("show"), ms); }
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const b = from ? from.getBoundingClientRect() : null;
+  const ox = b ? b.left + b.width / 2 : innerWidth / 2, oy = b ? b.top + b.height / 2 : innerHeight * .45;
+  for (let i = 0; i < n; i++) { const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+    bits.push({ x: ox, y: oy, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7, r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 }); }
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => { p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); cx.restore(); });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => setLevel(+b.dataset.level));
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === level));
+setMode(mode);
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

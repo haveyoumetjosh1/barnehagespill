@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finn bokstaven!</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  body { display: flex; flex-direction: column; height: calc(100 * var(--vh)); }
+
+  .task {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    width: min(1200px, calc(100% - 28px)); margin: 14px auto 10px;
+  }
+  .big {
+    width: 92px; height: 100px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    font-size: 74px; font-weight: bold; color: #fff; flex: none;
+  }
+  .say { font-size: 24px; font-weight: bold; }
+  .progress { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+  .dots { display: flex; gap: 6px; }
+  .dots i { width: 18px; height: 18px; border-radius: 50%; background: var(--track); }
+  .dots i.on { background: var(--cheer); }
+  .hearts { font-size: 20px; letter-spacing: 1px; }
+  .task .actions { margin-left: auto; align-items: center; }
+  .score { color: var(--muted); font-size: 17px; margin-right: 6px; }
+  .score b { color: var(--ink); }
+  .stars { display: none; }
+
+  .crowd {
+    position: relative; flex: 1; min-height: 380px; margin: 0 14px 14px; border-radius: 24px;
+    background: var(--surface); overflow: hidden;
+  }
+  .item {
+    position: absolute; transform: translate(-50%, -50%) rotate(var(--rot));
+    font-weight: bold; cursor: pointer; user-select: none; line-height: 1;
+    transition: transform .2s, opacity .3s, filter .3s; padding: 4px;
+  }
+  .item:hover { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.15); }
+  .item.wrong { animation: shake .45s; filter: grayscale(1); opacity: .45; }
+  @keyframes shake {
+    0%,100% { transform: translate(-50%, -50%) rotate(var(--rot)); }
+    25% { transform: translate(-62%, -50%) rotate(var(--rot)); }
+    75% { transform: translate(-38%, -50%) rotate(var(--rot)); }
+  }
+  .item.found {
+    z-index: 5; transform: translate(-50%, -50%) rotate(0deg) scale(1.5); cursor: default;
+    background: #FFF6DF; border-radius: 50%; box-shadow: 0 0 0 4px var(--cheer); padding: 4px 10px;
+  }
+  .crowd.done .item.found { transform: translate(-50%, -50%) rotate(0deg) scale(2); }
+  .item.missed {
+    z-index: 5; transform: translate(-50%, -50%) rotate(0deg) scale(1.8); cursor: default;
+    background: #FDE8E7; border-radius: 50%; box-shadow: 0 0 0 4px var(--action); padding: 4px 10px; opacity: 1 !important;
+  }
+  .crowd.done .item:not(.found) { opacity: .15; }
+  .item.hint { animation: wiggle .5s 4; }
+  @keyframes wiggle {
+    0%,100% { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); }
+    50% { transform: translate(-50%, -50%) rotate(calc(var(--rot) + 15deg)) scale(1.5); }
+  }
+
+  /* ---------- utskrift: ett A4-ark per bokstav/tall ---------- */
+  #printArea { display: none; }
+  .print-pick { display: grid; gap: 10px; }
+  .print-pick .btn { font-size: 18px; padding: 14px 18px; text-align: left; }
+  .print-pick .btn small { display: block; font-size: 14px; font-weight: normal; color: var(--muted); }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body { background: #fff !important; height: auto !important; display: block !important; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    .psheet { height: 276mm; display: flex; flex-direction: column; gap: 4mm; break-after: page; page-break-after: always;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .psheet:last-child { break-after: auto; page-break-after: auto; }
+    .phead { display: flex; align-items: center; gap: 6mm; }
+    .pbig { width: 30mm; height: 32mm; border-radius: 5mm; display: flex; align-items: center; justify-content: center; font-size: 66pt; font-weight: bold; color: #fff; flex: none; }
+    .pbig .bar-i { background: #fff; }
+    .ptext { flex: 1; font-size: 20pt; font-weight: bold; color: #1E2A4A; }
+    .ptext .sub { font-size: 13pt; font-weight: normal; margin-top: 2mm; }
+    .pname { font-size: 13pt; font-weight: normal; margin-top: 4mm; }
+    .pname span { display: inline-block; width: 70mm; border-bottom: 1.5px solid #1E2A4A; }
+    .pcount { display: flex; gap: 3mm; margin-top: 3mm; }
+    .pcount i { width: 8mm; height: 8mm; border-radius: 50%; border: 1.5px solid #1E2A4A; }
+    .pcrowd { position: relative; flex: 1; border: 2px solid #D7DEE9; border-radius: 6mm; }
+    .pcrowd div { position: absolute; transform: translate(-50%, -50%) rotate(var(--rot)); font-weight: bold; line-height: 1; }
+  }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers" id="navNumbers">Finn tallet</a>
+  <a href="find.html?mode=letters" id="navLetters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="toolbar">
+  <div class="setting">Nivå
+    <div class="seg" id="levels">
+      <button data-level="0">Lett</button>
+      <button data-level="1">Middels</button>
+      <button data-level="2">Vanskelig</button>
+    </div>
+  </div>
+  <div class="setting">Forsøk
+    <div class="seg" id="tries">
+      <button data-tries="0">Ubegrenset</button>
+      <button data-tries="5">5 feil</button>
+    </div>
+  </div>
+</div>
+
+<div class="task">
+  <div class="big" id="big">A</div>
+  <div>
+    <div class="say" id="say">Finn bokstaven</div>
+    <div class="progress"><div class="dots" id="dots"></div><div class="hearts" id="hearts"></div></div>
+  </div>
+  <div class="actions">
+    <span class="score">Runder klart: <b id="score">0</b></span><span class="stars" id="stars"></span>
+    <button class="btn" id="helpBtn">Hjelp meg</button>
+    <button class="btn" id="skipBtn">Hopp over</button>
+    <button class="btn" id="printBtn" title="Skriv ut ark der barna ringer rundt">Skriv ut</button>
+  </div>
+</div>
+
+<div class="crowd" id="crowd"></div>
+<div class="dialog" id="printDlg"><div class="panel">
+  <div class="panel-head"><h2>Skriv ut</h2><button class="btn" id="printClose">Lukk</button></div>
+  <p>Ett ark per tegn. Barna ringer rundt alle 5 og krysser av i rundingene øverst. Nivået er det samme som du har valgt her.</p>
+  <div class="print-pick">
+    <button class="btn" id="printOne"></button>
+    <button class="btn" id="printAll"></button>
+    <button class="btn" id="printAbc"></button>
+  </div>
+</div></div>
+<div id="printArea"></div>
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+
+<script src="kunst.js?v=12"></script>
+<script src="konkurranse.js"></script>
+<script>
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"]; // bokstavfargene
+const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ".split(""); // det norske alfabetet
+const DIGITS = "0123456789".split("");
+// letters that look alike (used more on Hard)
+const LOOKALIKE_LETTERS = {
+  A:"HVR", B:"PRDE", C:"GOQ", D:"OBP", E:"FBL", F:"EPT", G:"COQ", H:"NAK", I:"LTJ", J:"IUL",
+  K:"XRH", L:"IEJ", M:"NWV", N:"MHZ", O:"QCD", P:"RBF", Q:"OGC", R:"PBK", S:"ZG", T:"IFY",
+  U:"VJO", V:"UYW", W:"MVN", X:"KYZ", Y:"VXT", Z:"SNX", "Æ":"AE", "Ø":"OQ", "Å":"AO"
+};
+// numbers that look alike (used more on Hard)
+const LOOKALIKE_NUMBERS = {
+  "0":"869", "1":"74", "2":"57", "3":"85", "4":"19", "5":"236", "6":"985", "7":"12", "8":"3069", "9":"684"
+};
+const HOW_MANY = 5; // each round hides 5 of the target in the crowd
+const LEVELS = [
+  { count: 35, size: [44, 64], look: 0.0, rot: 10 },
+  { count: 60, size: [34, 54], look: 0.35, rot: 25 },
+  { count: 95, size: [26, 44], look: 0.6, rot: 40 }
+];
+const ico = k => `<span class="ico">${ART.svg(k)}</span>`;
+const NICE = ["Du fant alle!", "Supert!", "For noen øyne!", "Kjempebra!", "Alle 5! Wow!", "Så flink du er!"];
+
+const mode = new URLSearchParams(location.search).get("mode") === "letters" ? "letters" : "numbers";
+document.getElementById(mode === "letters" ? "navLetters" : "navNumbers").classList.add("here");
+document.title = mode === "letters" ? "Finn bokstaven!" : "Finn tallet!";
+
+// target letters come from the kids' names in Letter Draw (if saved), so they practise their own letters
+const DEFAULT_NAMES = ["OLA","KARI","PER","LIV","NOA","EMMA","JONAS","SARA","ELI","TOR","MIA"];
+let names;
+try { names = JSON.parse(localStorage.getItem("letterDrawNames") || "null"); } catch (e) {}
+if (!Array.isArray(names) || !names.length) names = DEFAULT_NAMES;
+// numbers game: only numbers. letters game: only letters.
+const TARGETS = mode === "numbers" ? DIGITS : [...new Set(names.join(""))].filter(ch => /\p{L}/u.test(ch));
+
+let level = +(localStorage.getItem("findLevel") || 0);
+let score = 0, target = "", done = false, lastTarget = "", found = 0;
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const rand = (a, b) => a + Math.random() * (b - a);
+const colorFor = ch => COLORS[ch.codePointAt(0) % COLORS.length];
+
+function letterHTML(ch) {
+  if (ch === "I") return '<span class="bar-i" role="img" aria-label="I"></span>';
+  return ch.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+// something that is NOT the target: numbers only in the numbers game, letters only in the letters game
+function distractor(lv) {
+  const pool = mode === "numbers" ? DIGITS : ABC;
+  const table = mode === "numbers" ? LOOKALIKE_NUMBERS : LOOKALIKE_LETTERS;
+  const like = (table[target] || "").split("").filter(ch => ch !== target && pool.includes(ch));
+  if (like.length && Math.random() < lv.look) return pick(like);
+  let ch;
+  do { ch = pick(pool); } while (ch === target);
+  return ch;
+}
+
+// tries: 0 = unlimited, 5 = the round ends after 5 wrong taps
+let maxMistakes = +(localStorage.getItem("findTries") || 0), mistakes = 0;
+function updateHearts() {
+  $("hearts").innerHTML = maxMistakes ? ico("hjerte").repeat(maxMistakes - mistakes) + ico("hjerteTom").repeat(mistakes) : "";
+}
+function setTries(t) {
+  maxMistakes = t;
+  localStorage.setItem("findTries", t);
+  document.querySelectorAll("#tries button").forEach(b => b.classList.toggle("on", +b.dataset.tries === t));
+  newRound();
+}
+
+function updateDots() {
+  $("dots").innerHTML = Array.from({ length: HOW_MANY }, (_, i) => `<i class="${i < found ? "on" : ""}"></i>`).join("");
+}
+
+// ventetiden før neste runde; nullstilles når en ny runde starter, så den gamle ikke bytter ut den nye
+let roundTimer = null;
+function newRound() {
+  clearTimeout(roundTimer); roundTimer = null;
+  done = false; found = 0; mistakes = 0; updateDots(); updateHearts();
+  const crowd = $("crowd");
+  crowd.classList.remove("done");
+  crowd.innerHTML = "";
+  do { target = pick(TARGETS); } while (TARGETS.length > 1 && target === lastTarget);
+  lastTarget = target;
+  $("big").innerHTML = letterHTML(target);
+  $("big").style.background = colorFor(target);
+  $("say").textContent = mode === "numbers" ? `Finn alle ${HOW_MANY} av dette tallet:` : `Finn alle ${HOW_MANY} av denne bokstaven:`;
+
+  const lv = LEVELS[level];
+  // spread items on a jittered grid so they don't pile up
+  const W = crowd.clientWidth, H = crowd.clientHeight;
+  const cols = Math.max(3, Math.round(Math.sqrt(lv.count * W / H)));
+  const rows = Math.ceil(lv.count / cols);
+  const cells = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push([c, r]);
+  cells.sort(() => Math.random() - .5);
+  const targetSpots = new Set();
+  while (targetSpots.size < HOW_MANY) targetSpots.add(Math.floor(Math.random() * lv.count));
+  const rot = mode === "numbers" ? lv.rot / 2 : lv.rot; // keep 6 and 9 easy to tell apart
+
+  for (let i = 0; i < lv.count; i++) {
+    const [c, r] = cells[i];
+    const isTarget = targetSpots.has(i);
+    const ch = isTarget ? target : distractor(lv);
+    const el = document.createElement("div");
+    el.className = "item";
+    el.innerHTML = letterHTML(ch);
+    el.dataset.ch = ch;
+    if (isTarget) el.dataset.target = "1";
+    // keep a margin so nothing gets cut off at the edges
+    const pad = lv.size[1] * 0.75;
+    el.style.left = (pad + (W - 2 * pad) * (c + 0.5 + rand(-0.28, 0.28)) / cols) + "px";
+    el.style.top = (pad + (H - 2 * pad) * (r + 0.5 + rand(-0.25, 0.25)) / rows) + "px";
+    el.style.fontSize = rand(lv.size[0], lv.size[1]) + "px";
+    el.style.color = pick(COLORS);
+    el.style.setProperty("--rot", rand(-rot, rot) + "deg");
+    el.onclick = () => tap(el);
+    crowd.appendChild(el);
+  }
+}
+
+function tap(el) {
+  if (done || el.classList.contains("found") || el.classList.contains("wrong")) return;
+  if (el.dataset.target) {
+    el.classList.add("found");
+    found++;
+    updateDots();
+    if (found < HOW_MANY) { confetti(30, el); return; }
+    done = true;
+    $("crowd").classList.add("done");
+    score++;
+    $("score").textContent = score;
+    $("stars").innerHTML = ico("stjerne").repeat(((score - 1) % 10) + 1);
+    showBanner(pick(NICE));
+    confetti(score % 10 === 0 ? 260 : 160, el);
+    roundTimer = setTimeout(() => after(true), 2300);
+  } else {
+    el.classList.remove("wrong");
+    void el.offsetWidth;
+    el.classList.add("wrong");
+    setTimeout(() => el.classList.remove("wrong"), 1200);
+    if (maxMistakes) {
+      mistakes++;
+      updateHearts();
+      if (mistakes >= maxMistakes) giveUp("Ikke flere forsøk! Her er de.");
+    }
+  }
+}
+
+// out of tries (or gave up): show where the rest were hiding, so the kids still learn
+function giveUp(text) {
+  done = true;
+  $("crowd").classList.add("done");
+  document.querySelectorAll(".item[data-target]:not(.found)").forEach(t => t.classList.add("missed"));
+  showBanner(text, 2800);
+  roundTimer = setTimeout(() => after(false), 4000);
+}
+
+let bannerTimer;
+function showBanner(text, ms = 1500) {
+  const b = $("banner");
+  b.textContent = text;
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), ms);
+}
+
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  if (from) { // sprut ut fra tingen som ble trykket på
+    const b = from.getBoundingClientRect(), ox = b.left + b.width / 2, oy = b.top + b.height / 2, sp = Math.min(b.width, 70);
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+      bits.push({ x: ox + (Math.random() - .5) * sp, y: oy + (Math.random() - .5) * sp * .5, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7,
+        r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 });
+    }
+    if (!raf) raf = requestAnimationFrame(tick);
+    return;
+  }
+  for (let i = 0; i < n; i++) bits.push({
+    x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .45,
+    vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4,
+    r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0
+  });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => {
+    p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a);
+    cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+    cx.restore();
+  });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+function setLevel(l) {
+  level = l;
+  localStorage.setItem("findLevel", l);
+  document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === l));
+  newRound();
+}
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => setLevel(+b.dataset.level));
+document.querySelectorAll("#tries button").forEach(b => b.onclick = () => setTries(+b.dataset.tries));
+$("helpBtn").onclick = () => {
+  const t = document.querySelector('.item[data-target]:not(.found)');
+  if (!t || done) return;
+  t.classList.remove("hint"); void t.offsetWidth; t.classList.add("hint");
+  setTimeout(() => t.classList.remove("hint"), 2100);
+};
+$("skipBtn").onclick = () => { if (done) return; if (Comp.active) giveUp("Her var de."); else newRound(); };
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!done) newRound(); }, 300); });
+
+document.querySelectorAll("#tries button").forEach(b => b.classList.toggle("on", +b.dataset.tries === maxMistakes));
+setLevel(level);
+
+/* ---------- utskrift ---------- */
+// samme regler som på skjermen, men målt i millimeter på et A4-ark
+const PRINT_SIZE = [[12, 17], [9, 14], [7, 11]];
+function sheetHTML(t) {
+  const lv = LEVELS[level], [s0, s1] = PRINT_SIZE[level];
+  const W = 190, H = 205; // ruta der bokstavene står, i mm
+  const keep = target; target = t; // distractor() ser på target
+  const cols = Math.max(3, Math.round(Math.sqrt(lv.count * W / H))), rows = Math.ceil(lv.count / cols);
+  const cells = []; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push([c, r]);
+  cells.sort(() => Math.random() - .5);
+  const spots = new Set(); while (spots.size < HOW_MANY) spots.add(Math.floor(Math.random() * lv.count));
+  const rot = mode === "numbers" ? lv.rot / 2 : lv.rot, pad = s1 * .75;
+  let items = "";
+  for (let i = 0; i < lv.count; i++) {
+    const [c, r] = cells[i], ch = spots.has(i) ? t : distractor(lv);
+    const x = pad + (W - 2 * pad) * (c + .5 + rand(-.28, .28)) / cols, y = pad + (H - 2 * pad) * (r + .5 + rand(-.25, .25)) / rows;
+    items += `<div style="left:${(x / W * 100).toFixed(2)}%;top:${(y / H * 100).toFixed(2)}%;font-size:${rand(s0, s1).toFixed(1)}mm;color:${pick(COLORS)};--rot:${rand(-rot, rot).toFixed(1)}deg">${letterHTML(ch)}</div>`;
+  }
+  target = keep;
+  const what = mode === "numbers" ? "tallet" : "bokstaven";
+  return `<section class="psheet"><div class="phead"><div class="pbig" style="background:${colorFor(t)}">${letterHTML(t)}</div>
+    <div class="ptext">Finn ${what}! Ring rundt alle ${HOW_MANY}.<div class="pcount">${"<i></i>".repeat(HOW_MANY)}</div>
+    <div class="pname">Navn: <span></span></div></div></div><div class="pcrowd">${items}</div></section>`;
+}
+function printSheets(list) {
+  $("printDlg").classList.remove("open");
+  $("printArea").innerHTML = list.map(sheetHTML).join("");
+  setTimeout(() => window.print(), 50);
+}
+$("printBtn").onclick = () => {
+  $("printOne").innerHTML = `Bare ${letterHTML(target)}<small>1 ark med ${mode === "numbers" ? "tallet" : "bokstaven"} på skjermen nå</small>`;
+  const all = TARGETS.slice().sort((a, b) => (mode === "numbers" ? a - b : ABC.indexOf(a) - ABC.indexOf(b)));
+  $("printAll").innerHTML = `${mode === "numbers" ? "Alle tallene" : "Bokstavene i navnene"} (${all.length} ark)<small>${all.map(letterHTML).join(" ")}</small>`;
+  $("printAbc").hidden = mode === "numbers";
+  $("printAbc").innerHTML = `Hele alfabetet (${ABC.length} ark)<small>A til Å</small>`;
+  $("printAbc").onclick = () => printSheets(ABC);
+  $("printOne").onclick = () => printSheets([target]);
+  $("printAll").onclick = () => printSheets(all);
+  $("printDlg").classList.add("open");
+};
+$("printClose").onclick = () => $("printDlg").classList.remove("open");
+$("printDlg").onclick = ev => { if (ev.target === $("printDlg")) $("printDlg").classList.remove("open"); };
+addEventListener("afterprint", () => { $("printArea").innerHTML = ""; });
+
+/* ---------- konkurranse ---------- */
+function after(ok) { if (!(window.Comp && Comp.roundOver(ok))) newRound(); }
+let savedTries = maxMistakes;
+function lock(on) {
+  if (on) { savedTries = maxMistakes; maxMistakes = 5; }
+  else maxMistakes = savedTries;
+  document.querySelectorAll("#tries button").forEach(b => b.classList.toggle("on", +b.dataset.tries === maxMistakes));
+  $("skipBtn").textContent = on ? "Gi opp" : "Hopp over";
+}
+// konkurransen kan velge nivå for hver runde (uten å endre det som er lagret)
+function compRound(lv) {
+  level = lv == null ? +(localStorage.getItem("findLevel") || 0) : lv;
+  document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === level));
+  newRound();
+}
+Comp.init({ toolbar: document.querySelector(".toolbar"), startRound: compRound, lock, levels: ["Lett", "Middels", "Vanskelig"] });
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

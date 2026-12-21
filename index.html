@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bokstavtrekning!</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  .intro { text-align: center; color: var(--muted); font-size: 16px; margin: 14px auto 0; padding: 0 16px; max-width: 70ch; }
+
+  .stage { display: flex; flex-wrap: wrap; gap: 40px; justify-content: center; align-items: center; padding: 20px 16px 10px; }
+  .card { width: clamp(220px, calc(26 * var(--vw)), 340px); aspect-ratio: 3 / 4; perspective: 1400px; cursor: pointer; container-type: inline-size; }
+  .card-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.3,1.4,.5,1); }
+  .card.flipped .card-inner { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; border-radius: 28px; backface-visibility: hidden;
+    display: flex; align-items: center; justify-content: center;
+    border: 10px solid #fff; box-shadow: 0 12px 28px rgba(30,42,74,.18);
+  }
+  .back { background: var(--ink); color: rgba(255,255,255,.9); font-size: 45cqw; }
+  .front { transform: rotateY(180deg); font-size: 75cqw; font-weight: bold; color: #fff; line-height: 1; }
+
+  /* trekket kort: først stort og alene over hele skjermen i bokstavens farge,
+     så krymper fargen inn i kortet og bokstaven legger seg der den står på kortet (som i bingo) */
+  .reveal {
+    position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+    background: var(--rc); cursor: pointer;
+    clip-path: inset(var(--t, 0px) var(--r, 0px) var(--b, 0px) var(--l, 0px) round var(--rad, 0px));
+  }
+  .reveal.show { display: flex; }
+  .rv-inner { color: #fff; font-weight: bold; line-height: 1; font-size: min(calc(78 * var(--vh)), calc(60 * var(--vw))); animation: rvIn .45s cubic-bezier(.3,1.5,.5,1); }
+  @keyframes rvIn { from { transform: scale(.4); opacity: 0; } }
+  .reveal.fly { transition: clip-path .85s cubic-bezier(.65,0,.35,1); }
+  .reveal.fly .rv-inner { transition: transform .85s cubic-bezier(.65,0,.35,1); }
+
+  .side { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .left { color: var(--muted); font-size: 18px; }
+  .left b { color: var(--ink); font-size: 26px; }
+
+  .history { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 900px; margin: 8px auto 0; padding: 0 16px; min-height: 30px; }
+  .history > span {
+    width: 26px; height: 30px; border-radius: 6px; color: #fff; font-weight: bold; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .kids { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 20px 16px 40px; max-width: 1200px; margin: 0 auto; }
+  .kid {
+    background: var(--surface); border-radius: var(--radius); padding: 8px 12px 12px; min-width: 140px;
+    text-align: center; position: relative; border: 2px solid transparent;
+  }
+  .kid.almost { border-color: var(--cheer); }
+  .kid.done { border-color: var(--cheer); background: #FFF6DF; }
+  .kid .label { font-size: 14px; color: var(--muted); min-height: 20px; margin-bottom: 4px; }
+  .kid .letters { display: flex; gap: 4px; justify-content: center; }
+  .tile {
+    width: 38px; height: 46px; border-radius: 9px; border: 2px dashed var(--line); background: var(--bg);
+    display: flex; align-items: center; justify-content: center; font-size: 25px; font-weight: bold; color: #B4C0D6;
+  }
+  .tile.lit { border: 2px solid transparent; color: #fff; animation: litpop .45s; }
+  @keyframes litpop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } }
+  .medal { position: absolute; top: -16px; right: -10px; width: 44px; height: 44px; }
+
+  .panel textarea { height: 180px; font-size: 20px; text-transform: uppercase; }
+  .panel .actions { justify-content: flex-end; margin-top: 12px; }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html" class="here">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<p class="intro">Hver bokstav er bare én gang i esken. Et kort tenner bokstaven overalt der den står i navnene. Tenn hele navnet ditt for å vinne!</p>
+
+<div class="stage">
+  <div class="card" id="card" title="Trekk et kort">
+    <div class="card-inner">
+      <div class="face back">?</div>
+      <div class="face front" id="cardFront">A</div>
+    </div>
+  </div>
+  <div class="side">
+    <button class="btn primary" id="drawBtn">Trekk kort!</button>
+    <div class="left"><b id="left">0</b> kort igjen i esken</div>
+    <div class="actions">
+      <button class="btn" id="newBtn">Nytt spill</button>
+      <button class="btn" id="editBtn">Endre navn</button>
+    </div>
+  </div>
+</div>
+
+<div class="history" id="history"></div>
+<div class="kids" id="kids"></div>
+
+<div class="reveal" id="reveal" title="Trykk for å gå videre"><div class="rv-inner" id="rvInner"></div></div>
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+
+<div class="dialog" id="editor">
+  <div class="panel">
+    <div class="panel-head"><h2>Endre navnene</h2></div>
+    <textarea id="namesBox"></textarea>
+    <p>Skriv ett navn på hver linje, eller skill dem med komma. Esken får ett kort for hver ulike bokstav.</p>
+    <p>For voksne: trekningen <i>ser</i> bare tilfeldig ut. Rekkefølgen stokkes og justeres slik at alle er nesten ferdige lenge, og navnene blir ferdige tett sammen på slutten. Hvem som vinner, varierer fra spill til spill.</p>
+    <div class="actions">
+      <button class="btn" id="cancelEdit">Avbryt</button>
+      <button class="btn" id="saveEdit">Lagre og nytt spill</button>
+    </div>
+  </div>
+</div>
+
+<script src="kunst.js?v=12"></script>
+<script>
+const DEFAULT_NAMES = ["OLA","KARI","PER","LIV","NOA","EMMA","JONAS","SARA","ELI","TOR","MIA"];
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"]; // bokstavfargene
+const ico = k => `<span class="ico">${ART.svg(k)}</span>`;
+const MEDALS = ["medalje1","medalje2","medalje3","medalje"];
+
+function colorFor(letter) {
+  const c = letter.codePointAt(0);
+  return COLORS[c % COLORS.length];
+}
+
+function parseNames(text) {
+  return text.split(/[\n,;]+/)
+    .map(s => s.toUpperCase().replace(/[^\p{L}]/gu, ""))
+    .filter(Boolean);
+}
+
+/* ---------------- The suspense planner ----------------
+   Box: ONE card per different letter used in the names (no doubles).
+   Rule: a drawn letter lights every copy of that letter in every name.
+   So kid k needs one card for each different letter in their name.
+   Kid k finishes at the position of their latest needed card.
+
+   Step 1: find how late the FIRST finish can possibly be (the "suspense limit").
+   Step 2: every game, secretly draw a random finishing order for the kids, and plan an order where
+     - nobody finishes before (suspense limit - a small random margin)   <- keeps the suspense
+     - the kids finish as close as possible to that secret random order <- different winners each game
+     - all finishes are squeezed into the last few cards, and kids stay "one letter away" a long time
+     - the same letter never comes twice in a row (looks random)
+   So the order is never truly random, but who wins changes from game to game. */
+function buildNeeds(names) {
+  return names.map(n => {
+    const m = {};
+    for (const ch of n) m[ch] = 1; // one card covers all copies of a letter
+    return m;
+  });
+}
+
+function evaluate(order, needs, opts = {}) {
+  const pos = {};
+  order.forEach((ch, i) => (pos[ch] = pos[ch] || []).push(i));
+  let minF = Infinity, sumF = 0, close = 0, miss = 0;
+  const finishes = [];
+  needs.forEach((need, k) => {
+    const p = [];
+    for (const ch in need) for (let c = 0; c < need[ch]; c++) p.push(pos[ch][c]);
+    p.sort((a, b) => b - a);
+    const f = p[0];
+    finishes.push(f);
+    minF = Math.min(minF, f);
+    sumF += f;
+    if (opts.targets) miss += (f - opts.targets[k]) ** 2;
+    const second = p.length > 1 ? p[1] : -1;
+    const third = p.length > 2 ? p[2] : -1;
+    close += (f - second) + 0.5 * (second - third);
+  });
+  // the same letter twice in a row looks fishy, so avoid it
+  let twins = 0;
+  for (let i = 1; i < order.length; i++) if (order[i] === order[i - 1]) twins++;
+  const suspense = opts.minTarget != null
+    ? -Math.max(0, opts.minTarget - minF) * 1e6   // just don't go below the target
+    : minF * 1e6;                                   // push the first finish as late as possible
+  const bunch = opts.targets ? sumF * 100 - miss * 1e3 : sumF * 1e3;
+  return { score: suspense + bunch + close * 10 - twins * 1500, finishes, minF };
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function climb(cards, needs, opts, restarts, iters) {
+  let best = null;
+  for (let r = 0; r < restarts; r++) {
+    const order = shuffle(cards.slice());
+    let cur = evaluate(order, needs, opts).score;
+    for (let it = 0; it < iters; it++) {
+      const i = Math.floor(Math.random() * order.length);
+      const j = Math.floor(Math.random() * order.length);
+      if (order[i] === order[j]) continue;
+      [order[i], order[j]] = [order[j], order[i]];
+      const s = evaluate(order, needs, opts).score;
+      if (s >= cur) cur = s;
+      else [order[i], order[j]] = [order[j], order[i]];
+    }
+    if (!best || cur > best.score) best = { order: order.slice(), score: cur };
+  }
+  return best.order;
+}
+
+const limitCache = {};
+function planDraw(names) {
+  const needs = buildNeeds(names);
+  const cards = [...new Set(names.join(""))]; // each letter only once
+  const key = names.join(",");
+  // Step 1: the latest possible first finish (worked out once per name list)
+  if (limitCache[key] == null) {
+    const o = climb(cards, needs, {}, 4, 5000);
+    limitCache[key] = evaluate(o, needs).minF;
+  }
+  const limit = limitCache[key];
+  // Step 2: a random margin and random luck for each kid
+  const margin = Math.max(1, Math.round(cards.length * (0.06 + Math.random() * 0.1)));
+  const minTarget = Math.max(0, limit - margin);
+  // a secret random finishing order: each kid gets a target card to finish on,
+  // spread over the last part of the box
+  const last = cards.length - 1;
+  const luck = shuffle(names.map((_, k) => k));
+  const targets = [];
+  luck.forEach((k, r) => {
+    targets[k] = minTarget + (names.length > 1 ? (last - minTarget) * r / (names.length - 1) : last - minTarget);
+  });
+  return climb(cards, needs, { minTarget, targets }, 4, 5000);
+}
+
+/* ---------------- Game state & UI ---------------- */
+let names = JSON.parse(localStorage.getItem("letterDrawNames") || "null") || DEFAULT_NAMES;
+let plan = [], drawn = 0, lit = [], finishedCount = 0, busy = false;
+
+const $ = id => document.getElementById(id);
+
+// show a letter; the I becomes a plain straight line
+function letterHTML(ch) {
+  if (ch === "I") return '<span class="bar-i" role="img" aria-label="I"></span>';
+  return ch.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+function newGame() {
+  plan = planDraw(names);
+  window.__plan = plan; // handy for checking
+  drawn = 0; finishedCount = 0; busy = false;
+  lit = names.map(n => Array(n.length).fill(false));
+  $("history").innerHTML = "";
+  $("card").classList.remove("flipped");
+  renderKids();
+  updateCounter();
+  $("drawBtn").disabled = false;
+  $("drawBtn").textContent = "Trekk kort!";
+}
+
+function renderKids() {
+  const wrap = $("kids");
+  wrap.innerHTML = "";
+  names.forEach((n, k) => {
+    const d = document.createElement("div");
+    d.className = "kid"; d.id = "kid" + k;
+    d.innerHTML = `<div class="label">&nbsp;</div><div class="letters">${
+      [...n].map((ch, i) => `<div class="tile" id="t${k}_${i}">${letterHTML(ch)}</div>`).join("")}</div>`;
+    wrap.appendChild(d);
+  });
+}
+
+function updateCounter() { $("left").textContent = plan.length - drawn; }
+
+function draw() {
+  if (busy || drawn >= plan.length) return;
+  busy = true;
+  const letter = plan[drawn++];
+  updateCounter();
+  reveal(letter, () => applyLetter(letter));
+}
+
+/* stor bokstav over hele skjermen, som så krymper inn i kortet */
+function reveal(letter, done) {
+  const rv = $("reveal"), inner = $("rvInner"), card = $("card");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  rv.classList.remove("fly");
+  ["--t", "--r", "--b", "--l", "--rad"].forEach(v => rv.style.removeProperty(v));
+  rv.style.setProperty("--rc", colorFor(letter));
+  inner.innerHTML = letterHTML(letter);
+  inner.style.transform = "";
+  rv.classList.add("show");
+  let stage = 0, t1, t2;
+  function fly() {
+    if (stage) return; stage = 1;
+    clearTimeout(t1);
+    // målet: innsiden av kortet (uten den hvite kanten), der bokstaven skal ligge
+    const Z = ZM(), c0 = card.getBoundingClientRect(), edge = 10;
+    const c = { top: c0.top / Z, left: c0.left / Z, right: c0.right / Z, bottom: c0.bottom / Z, width: c0.width / Z, height: c0.height / Z };
+    const W = innerWidth / Z, H = innerHeight / Z;
+    const v0 = inner.getBoundingClientRect(), v = { left: v0.left / Z, top: v0.top / Z, width: v0.width / Z, height: v0.height / Z };
+    const k = parseFloat(getComputedStyle($("cardFront")).fontSize) / parseFloat(getComputedStyle(inner).fontSize);
+    void rv.offsetWidth;
+    rv.classList.add("fly");
+    rv.style.setProperty("--t", c.top + edge + "px");
+    rv.style.setProperty("--l", c.left + edge + "px");
+    rv.style.setProperty("--r", W - c.right + edge + "px");
+    rv.style.setProperty("--b", H - c.bottom + edge + "px");
+    rv.style.setProperty("--rad", "18px");
+    const tx = (c.left + c.width / 2) - (v.left + v.width / 2), ty = (c.top + c.height / 2) - (v.top + v.height / 2);
+    inner.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    t2 = setTimeout(finish, reduce ? 0 : 870);
+  }
+  function finish() {
+    if (stage === 2) return; stage = 2;
+    clearTimeout(t1); clearTimeout(t2);
+    // kortet viser den nye bokstaven i samme øyeblikk som det store laget forsvinner
+    const front = $("cardFront"), ci = card.querySelector(".card-inner");
+    front.innerHTML = letterHTML(letter);
+    front.style.background = colorFor(letter);
+    ci.style.transition = "none";
+    card.classList.add("flipped");
+    void ci.offsetWidth; ci.style.transition = "";
+    rv.classList.remove("show", "fly");
+    done();
+  }
+  rv.onclick = () => (stage ? finish() : fly());
+  t1 = setTimeout(fly, reduce ? 500 : 1600);
+}
+
+function applyLetter(letter) {
+  const h = document.createElement("span");
+  h.innerHTML = letterHTML(letter); h.style.background = colorFor(letter);
+  $("history").appendChild(h);
+
+  const justDone = [];
+  names.forEach((n, k) => {
+    if (lit[k].every(Boolean)) return;
+    // one card lights EVERY copy of that letter in the name (ANNA: both N's)
+    let hit = false;
+    [...n].forEach((ch, i) => {
+      if (ch !== letter || lit[k][i]) return;
+      hit = true;
+      lit[k][i] = true;
+      const t = $(`t${k}_${i}`);
+      t.classList.add("lit"); t.style.background = colorFor(letter);
+    });
+    if (!hit) return;
+    // how many different letters are still missing
+    const missing = new Set([...n].filter((ch, i) => !lit[k][i])).size;
+    const box = $("kid" + k);
+    box.classList.toggle("almost", missing === 1);
+    if (missing === 0) justDone.push(k);
+  });
+
+  if (justDone.length) {
+    const place = finishedCount;
+    justDone.forEach(k => {
+      const box = $("kid" + k);
+      box.classList.remove("almost"); box.classList.add("done");
+      const medal = document.createElement("div");
+      medal.className = "medal"; medal.innerHTML = ART.svg(MEDALS[Math.min(place, 3)]);
+      box.appendChild(medal);
+      box.querySelector(".label").textContent = place === 0 ? "FØRST!" : `Nr. ${place + 1} ferdig!`;
+    });
+    finishedCount += justDone.length;
+    celebrate(justDone.map(k => names[k]), justDone.map(k => $("kid" + k)));
+  }
+
+  busy = false;
+  if (drawn >= plan.length) {
+    $("drawBtn").disabled = true;
+    $("drawBtn").textContent = "Esken er tom!";
+  }
+}
+
+/* ---------------- Celebration ---------------- */
+let bannerTimer;
+function celebrate(list, boxes = []) {
+  const b = $("banner");
+  const allDone = finishedCount === names.length;
+  b.innerHTML = `${ico("fest")} ${list.map(n => `<span style="white-space:nowrap">${[...n].map(letterHTML).join("")}</span>`).join(" og ")} er ferdig! ${ico("fest")}` +
+    (allDone ? `<div style="font-size:.5em;margin-top:8px">Alle er ferdige! ${ico("regnbue")}</div>` : "");
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), 2200);
+  const n = allDone ? 260 : 160;
+  if (boxes.length) boxes.forEach(bx => confetti(Math.round(n / boxes.length), bx)); else confetti(n);
+}
+
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  if (from) { // sprut ut fra tingen som ble trykket på
+    const b = from.getBoundingClientRect(), ox = b.left + b.width / 2, oy = b.top + b.height / 2, sp = Math.min(b.width, 70);
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+      bits.push({ x: ox + (Math.random() - .5) * sp, y: oy + (Math.random() - .5) * sp * .5, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7,
+        r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 });
+    }
+    if (!raf) raf = requestAnimationFrame(tick);
+    return;
+  }
+  for (let i = 0; i < n; i++) bits.push({
+    x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .4,
+    vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4,
+    r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0
+  });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => {
+    p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a);
+    cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+    cx.restore();
+  });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+/* ---------------- Wiring ---------------- */
+$("drawBtn").onclick = draw;
+$("card").onclick = draw;
+$("newBtn").onclick = () => { if (drawn === 0 || confirm("Starte et nytt spill?")) newGame(); };
+$("editBtn").onclick = () => { $("namesBox").value = names.join("\n"); $("editor").classList.add("open"); };
+$("cancelEdit").onclick = () => $("editor").classList.remove("open");
+$("saveEdit").onclick = () => {
+  const list = parseNames($("namesBox").value);
+  if (!list.length) { alert("Skriv minst ett navn."); return; }
+  names = list;
+  localStorage.setItem("letterDrawNames", JSON.stringify(names));
+  $("editor").classList.remove("open");
+  newGame();
+};
+document.addEventListener("keydown", e => {
+  if ((e.code === "Space" || e.code === "Enter") && !$("editor").classList.contains("open")) {
+    e.preventDefault();
+    if ($("reveal").classList.contains("show")) $("reveal").click(); // mellomrom går videre, som et trykk
+    else draw();
+  }
+});
+
+newGame();
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

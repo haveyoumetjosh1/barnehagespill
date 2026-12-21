@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nye tegninger – fase 2</title>
+<link rel="stylesheet" href="felles.css?v=4">
+<style>
+  body { padding: 20px; }
+  h1 { margin: 0 0 4px; } h2 { margin: 26px 0 10px; }
+  p { color: var(--muted); margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border-radius: 18px; padding: 12px; text-align: center; font-weight: bold; font-size: 18px; }
+  .card .art { width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body>
+<h1>Nye tegninger – fase 2: Hvor er katten?</h1>
+<p>Dyret kan byttes (katt, hund, kanin ...). Under er hver plassering med eska og bordet.</p>
+<div id="out"></div>
+<script src="kunst.js?v=12"></script>
+<script>
+const W = ART.prepWords, R = ART.refWords;
+let h = "";
+for (const [ref, preps] of Object.entries(ART.preps)) {
+  h += `<h2>Med ${R[ref][0]}</h2><div class="grid">` + preps.map(p => `<div class="card">${ART.prep(p, ref, "katt")}Katten er ${W[p]} ${p === "mellom" ? R[ref][1] : R[ref][0]}</div>`).join("") + "</div>";
+}
+h += `<h2>Andre dyr</h2><div class="grid">` + [["hund", "under", "bord"], ["kanin", "i", "eske"], ["mus", "pa", "eske"], ["ape", "bak", "eske"], ["gris", "ved", "bord"]].map(([a, p, r]) =>
+  `<div class="card">${ART.prep(p, r, a)}${a} ${W[p]} ${R[r][0]}</div>`).join("") + "</div>";
+document.getElementById("out").innerHTML = h;
+</script>
+</body>
+</html>

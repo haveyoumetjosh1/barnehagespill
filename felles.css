@@ -1,0 +1,236 @@
+/* Felles utseende for alle spillene.
+   Rolig ramme (hvit og marineblå), så de fargerike bokstavene er det eneste som roper. */
+:root {
+  --bg: #EEF3FA;        /* lys fjordblå bakgrunn */
+  --surface: #FFFFFF;
+  --ink: #1E2A4A;       /* marineblå tekst */
+  --muted: #6B7896;
+  --line: #D5DEEC;
+  --track: #E1E8F3;
+  --action: #E8473F;    /* den ene hovedknappen på hver side */
+  --action-dark: #B8322C;
+  --cheer: #F2A922;     /* feiring */
+  --radius: 18px;
+  /* stor skjerm (storskjerm.js): hele siden forstørres med zoom = --z.
+     --vh/--vw er ekte 1vh/1vw også når siden er forstørret. */
+  --z: 1;
+  --vh: calc(1vh / var(--z));
+  --vw: calc(1vw / var(--z));
+}
+@media print { html { zoom: 1 !important; --z: 1 !important; } }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: calc(100 * var(--vh)); color: var(--ink); background: var(--bg);
+  font-family: "Comic Sans MS", "Chalkboard SE", "Trebuchet MS", system-ui, sans-serif;
+  font-size: 18px; line-height: 1.4;
+}
+
+/* ---------- spillmeny øverst ---------- */
+.tabs {
+  display: flex; gap: 4px; justify-content: center; flex-wrap: wrap;
+  padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.tabs a {
+  text-decoration: none; color: var(--muted); padding: 8px 14px; border-radius: 12px;
+  font-size: 16px; font-weight: bold; white-space: nowrap;
+}
+.tabs a:hover { color: var(--ink); background: var(--bg); }
+.tabs a.here { color: #fff; background: var(--ink); }
+.tabs .jubel-btn { font: inherit; font-size: 13px; font-weight: bold; padding: 6px 12px; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; margin-left: 6px; }
+.tabs .jubel-btn[aria-pressed="true"] { color: var(--ink); }
+
+/* ---------- innstillinger (nivå, forsøk) ---------- */
+.toolbar {
+  display: flex; gap: 22px; justify-content: center; align-items: center; flex-wrap: wrap;
+  padding: 14px 12px 0;
+}
+.setting { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+.seg { display: inline-flex; background: var(--track); border-radius: 999px; padding: 3px; }
+.seg button {
+  font: inherit; font-size: 15px; font-weight: bold; color: var(--muted); background: none; border: none;
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(30,42,74,.18); }
+
+/* ---------- knapper ---------- */
+.btn {
+  font: inherit; font-weight: bold; font-size: 17px; color: var(--ink); background: var(--surface);
+  border: 2px solid var(--line); border-radius: 999px; padding: 9px 20px; cursor: pointer;
+}
+.btn:hover { border-color: var(--ink); }
+.btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+.btn.primary {
+  font-size: 30px; padding: 16px 44px; color: #fff; background: var(--action); border: none;
+  box-shadow: 0 6px 0 var(--action-dark);
+}
+.btn.primary:hover { filter: brightness(1.05); }
+.btn.primary:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--action-dark); }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+:focus-visible { outline: 3px solid var(--action); outline-offset: 3px; }
+
+/* bokstaven I som én rett strek */
+.bar-i {
+  display: inline-block; width: .15em; height: .7em; border-radius: .08em;
+  background: currentColor; vertical-align: -.02em; margin: 0 .12em;
+}
+
+/* ---------- vinduer (dialoger) ---------- */
+.dialog {
+  display: none; position: fixed; inset: 0; background: rgba(30,42,74,.5); z-index: 30;
+  align-items: flex-start; justify-content: center; padding: 24px 16px; overflow: auto;
+}
+.dialog.open { display: flex; }
+.panel { background: var(--surface); border-radius: var(--radius); padding: 22px 24px; width: min(560px, 100%); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.panel h2 { margin: 0; font-size: 24px; }
+.panel p { font-size: 15px; color: var(--muted); margin: 8px 0; max-width: 70ch; }
+.panel textarea, .panel input[type=number] {
+  font: inherit; color: var(--ink); border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px;
+}
+.panel textarea { width: 100%; }
+
+/* ---------- feiring ---------- */
+.banner {
+  position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0);
+  background: var(--surface); padding: 22px 40px; border-radius: 24px; text-align: center;
+  font-size: clamp(28px, calc(5 * var(--vw)), 50px); font-weight: bold; z-index: 61; pointer-events: none;
+  box-shadow: 0 20px 60px rgba(30,42,74,.3); border: 6px solid var(--cheer);
+  transition: transform .4s cubic-bezier(.3,1.6,.5,1);
+}
+.banner.show { transform: translate(-50%, -50%) scale(1); }
+canvas#confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- konkurranse (1 mot 1 og lag) ---------- */
+.scoreboard {
+  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.scoreboard.hidden-board { display: none; }
+.side-chip {
+  display: inline-flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; border-radius: 999px;
+  border: 3px solid var(--line); font-size: 20px; font-weight: bold; color: var(--ink); background: var(--surface);
+  transition: border-color .3s, background-color .3s, transform .3s;
+}
+.side-chip b {
+  min-width: 36px; padding: 2px 10px; border-radius: 999px; background: var(--sc); color: #fff; text-align: center;
+}
+.side-chip.now { border-color: var(--sc); background: color-mix(in srgb, var(--sc) 12%, white); transform: scale(1.06); }
+.round-no { color: var(--muted); font-size: 15px; margin-left: 6px; }
+/* mange spillere: mindre brikker på én rad som kan rulles sidelengs */
+.scoreboard.many { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; gap: 6px; padding: 8px 12px 10px; }
+.scoreboard.many .side-chip { font-size: 15px; padding: 4px 4px 4px 10px; gap: 6px; border-width: 2px; flex: none; }
+.scoreboard.many .side-chip b { min-width: 26px; padding: 1px 7px; }
+.scoreboard.many .round-no { flex: none; }
+.comp-count { font-size: 14px; color: var(--muted); text-align: right; margin-top: -4px; }
+.comp-msg { color: var(--action) !important; font-weight: bold; min-height: 0; }
+.comp-msg:empty { display: none; }
+
+.comp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; font-size: 16px; }
+.comp-fields { display: grid; gap: 10px; }
+.comp-team { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.comp-field { display: flex; align-items: center; gap: 10px; }
+.comp-field .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+.panel input[type=text] {
+  flex: 1; width: 100%; font: inherit; font-size: 18px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 10px; color: var(--ink);
+}
+.panel input[type=text]:focus { border-color: var(--ink); outline: none; }
+.panel input.comp-members { font-size: 15px; padding: 6px 10px; }
+
+/* «Din tur!» over hele skjermen i spillerens farge */
+.turn {
+  position: fixed; inset: 0; z-index: 45; display: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: calc(1 * var(--vh)); background: var(--sc); color: #fff; cursor: pointer; text-align: center;
+}
+.turn.show { display: flex; animation: turnIn .35s ease; }
+@keyframes turnIn { from { opacity: 0; } }
+.turn-who { font-size: min(calc(7 * var(--vh)), calc(6 * var(--vw))); opacity: .9; }
+.turn-name { font-size: min(calc(20 * var(--vh)), calc(14 * var(--vw))); font-weight: bold; line-height: 1.05; }
+.turn-sub { font-size: min(calc(5 * var(--vh)), calc(4 * var(--vw))); opacity: .85; }
+
+/* rangering til slutt */
+.comp-end { text-align: center; }
+.comp-end h2 { font-size: 34px; margin-bottom: 8px; }
+.ranking { list-style: none; padding: 0; margin: 14px 0 20px; display: grid; gap: 8px; max-height: calc(58 * var(--vh)); overflow-y: auto; }
+.ranking li {
+  display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 14px;
+  border-left: 8px solid var(--sc); background: var(--bg); font-size: 22px; text-align: left;
+}
+.ranking li:first-child { font-size: 28px; }
+.ranking.many li { font-size: 17px; padding: 6px 14px; }
+.ranking.many li:first-child { font-size: 22px; }
+.ranking .medal { width: 1.6em; text-align: center; }
+.ranking .nm { flex: 1; font-weight: bold; }
+.ranking small { display: block; font-size: 14px; font-weight: normal; color: var(--muted); }
+
+/* i konkurranse: ingen hjelp, og forsøk er låst til 5 feil */
+body.competing #hintBtn, body.competing #helpBtn { display: none; }
+body.competing #tries { opacity: .45; pointer-events: none; }
+body.auto-level #levels { opacity: .45; pointer-events: none; } /* nivået styres av konkurransen */
+
+/* ---------- avatarer ---------- */
+.av { display: inline-flex; align-items: center; justify-content: center; width: 1.6em; height: 1.6em; flex: none;
+  border-radius: 50%; background: var(--surface); font-size: 1em; line-height: 1; object-fit: cover; }
+img.av { border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.side-chip { padding-left: 6px; }
+.side-chip .av { width: 1.5em; height: 1.5em; }
+.turn-av .av.big { width: min(calc(26 * var(--vh)), calc(20 * var(--vw))); height: min(calc(26 * var(--vh)), calc(20 * var(--vw))); font-size: min(calc(17 * var(--vh)), calc(13 * var(--vw))); background: rgba(255,255,255,.25);
+  animation: avIn .5s cubic-bezier(.3,1.5,.5,1); }
+.turn-av img.av.big { border: 6px solid #fff; box-shadow: none; }
+@keyframes avIn { from { transform: scale(.3); } }
+.ranking .av { width: 1.7em; height: 1.7em; }
+
+.comp-sub { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.av-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: calc(26 * var(--vh)); overflow-y: auto; }
+.av-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border: 2px solid var(--line);
+  border-radius: 999px; background: var(--surface); font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; }
+.av-chip:hover { border-color: var(--ink); }
+.av-chip .av { font-size: 20px; background: var(--bg); }
+
+.av-pick { display: none; margin-top: 12px; padding: 12px; border: 2px solid var(--ink); border-radius: 14px; background: var(--bg); }
+.av-pick.open { display: block; }
+.av-pick-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 16px; }
+.av-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.av-grid button { font-size: 26px; height: 44px; border: 2px solid transparent; border-radius: 12px; background: var(--surface); cursor: pointer; }
+.av-grid button:hover { border-color: var(--line); }
+.av-grid button.on { border-color: var(--ink); }
+.panel { max-height: calc(94 * var(--vh)); overflow-y: auto; }
+
+/* ---------- én rad per spiller i konkurranse-oppsettet ---------- */
+.p-rows { display: grid; gap: 8px; padding: 2px; }
+.p-row {
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 6px;
+  border: 2px solid var(--line); border-left: 6px solid var(--sc, var(--line)); border-radius: 14px; background: var(--surface);
+}
+.p-row:focus-within { border-color: var(--ink); border-left-color: var(--sc, var(--ink)); }
+.p-row input[type=text] { border: none !important; padding: 6px 4px !important; font-size: 20px !important; min-width: 0; }
+.av-btn {
+  flex: none; width: 48px; height: 48px; padding: 0; border: none; border-radius: 50%; background: none; cursor: pointer;
+}
+.av-btn .av { width: 48px; height: 48px; font-size: 28px; background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); }
+.av-btn img.av { box-shadow: 0 0 0 2px var(--line); }
+.av-btn:hover .av { box-shadow: inset 0 0 0 3px var(--ink); }
+.av-btn .av.empty { color: var(--muted); font-size: 22px; }
+.p-del {
+  flex: none; width: 36px; height: 36px; border: none; border-radius: 50%; background: none; color: var(--muted);
+  font-size: 18px; cursor: pointer;
+}
+.p-del:hover { background: #FDE8E7; color: var(--action); }
+.p-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.add-row { border-style: dashed; }
+.comp-team { border-left: none; padding: 8px; }
+.team-row { margin-bottom: 2px; }
+
+/* egne tegninger (kunst.js) */
+.art { width: 100%; height: 100%; display: block; }
+.ico { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.2em; }
+.av .art { width: 100%; height: 100%; }
+.av-grid button { padding: 3px; height: 52px; }
+.av-grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+.ranking .medal .ico { width: 1.3em; height: 1.3em; }

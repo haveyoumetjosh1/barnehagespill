@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hvor er katten?</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
+  .stage-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 14px 24px; }
+  .prompt { text-align: center; }
+  .prompt small { display: block; color: var(--muted); font-size: 15px; }
+  .prompt b { font-size: clamp(24px, calc(3.4 * var(--vw)), 38px); color: var(--ink); }
+  .choices { display: grid; gap: clamp(10px, calc(2 * var(--vw)), 24px); justify-content: center; }
+  .choice { width: min(var(--cw), calc(40 * var(--vw))); background: var(--surface); border-radius: 22px; padding: 8px; cursor: pointer; box-shadow: 0 6px 0 #D7DEE9;
+    transition: transform .15s; border: none; }
+  .choice:hover { transform: translateY(-4px); }
+  .choice .art { width: 100%; height: auto; display: block; }
+  .choice.wrong { animation: shake .45s; opacity: .35; }
+  .choice.right { box-shadow: 0 0 0 6px #1F9E66, 0 6px 0 #D7DEE9; }
+  @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+  /* flytt dyret */
+  .move { display: flex; align-items: center; gap: clamp(12px, calc(3 * var(--vw)), 40px); flex-wrap: wrap; justify-content: center; }
+  .scene { width: min(calc(62 * var(--vh)), calc(86 * var(--vw)), 620px); aspect-ratio: 1; background: var(--surface); border-radius: 26px; position: relative; touch-action: none; cursor: pointer; }
+  .scene .art { width: 100%; height: 100%; display: block; }
+  .scene.wrong { animation: shake .45s; }
+  .tray { width: min(calc(22 * var(--vh)), calc(28 * var(--vw)), 200px); aspect-ratio: 1; border: 4px dashed #B8C0CE; border-radius: 26px; display: flex; align-items: center; justify-content: center; }
+  .pet { width: 88%; touch-action: none; cursor: grab; user-select: none; }
+  .pet .art { width: 100%; height: auto; display: block; pointer-events: none; }
+  .pet.drag { position: fixed; z-index: 40; cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(30,42,74,.3)); }
+  .pet.gone { visibility: hidden; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .big-btn { font-size: 22px; padding: 14px 28px; }
+  .score { color: var(--muted); font-size: 17px; } .score b { color: var(--ink); }
+  .hide { display: none !important; }
+  /* utskrift: fire oppgaver på hvert A4-ark, og dyrene til å klippe ut nederst */
+  #printArea { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body { background: #fff !important; height: auto !important; display: block !important; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    .psheet { height: 276mm; display: flex; flex-direction: column; gap: 4mm; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .psheet:last-child { break-after: auto; page-break-after: auto; }
+    .pname { font-size: 13pt; color: #1E2A4A; } .pname span { display: inline-block; width: 70mm; border-bottom: 1.5px solid #1E2A4A; }
+    .pgrid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 5mm; }
+    .ptask { border: 2px solid #D7DEE9; border-radius: 5mm; padding: 3mm; display: flex; flex-direction: column; }
+    .ptask .pt { font-size: 15pt; font-weight: bold; color: #1E2A4A; display: flex; align-items: center; gap: 2mm; }
+    .ptask .pt .art { width: 13mm; height: 13mm; }
+    .ptask .pscene { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+    .ptask .pscene .art { width: 82mm; height: 82mm; }
+    .pcut { border-top: 2px dashed #9AA4B4; padding-top: 3mm; display: flex; justify-content: space-around; align-items: center; font-size: 11pt; color: #5A6478; }
+    .pcut .art { width: 20mm; height: 20mm; }
+  }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html" class="here">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="toolbar">
+  <div class="setting">Nivå
+    <div class="seg" id="levels"><button data-level="0">Lett</button><button data-level="1">Middels</button><button data-level="2">Vanskelig</button></div>
+  </div>
+  <div class="setting">Spill
+    <div class="seg" id="modes"><button data-mode="velg">Velg bildet</button><button data-mode="flytt">Flytt dyret</button></div>
+  </div>
+  <button class="btn" id="printBtn">Skriv ut</button>
+</div>
+
+<div class="stage-wrap">
+  <div class="prompt"><small>Les for barna:</small><b id="say"></b></div>
+  <div class="choices" id="choices"></div>
+  <div class="move hide" id="move">
+    <div class="scene" id="scene"></div>
+    <div class="tray" id="tray"><div class="pet" id="pet"></div></div>
+  </div>
+  <div class="bar">
+    <button class="btn primary big-btn" id="nextBtn">Ny oppgave</button>
+    <span class="score">Riktige: <b id="score">0</b></span>
+  </div>
+</div>
+
+<div class="dialog" id="printDlg"><div class="panel">
+  <div class="panel-head"><h2>Skriv ut</h2><button class="btn" id="printClose">Lukk</button></div>
+  <p>Fire oppgaver på hvert ark, for eksempel «Tegn eller lim katten under bordet». Dyrene til å klippe ut står nederst på arket. Nivået er det samme som du har valgt her.</p>
+  <div style="display:grid;gap:10px">
+    <button class="btn" id="print1">4 oppgaver (1 ark)</button>
+    <button class="btn" id="print2">8 oppgaver (2 ark)</button>
+  </div>
+</div></div>
+<div id="printArea"></div>
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+
+<script src="kunst.js?v=12"></script>
+<script src="prep-data.js?v=1"></script>
+<script>
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const NICE = ["Riktig!", "Supert!", "Kjempebra!", "Så flink!", "Ja!"];
+let level = +(localStorage.getItem("prepLevel") || 0);
+let mode = localStorage.getItem("prepMode") === "flytt" ? "flytt" : "velg";
+let task = null, score = 0, busy = false;
+
+function setLevel(l) { level = l; localStorage.setItem("prepLevel", l); document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === l)); newRound(); }
+function setMode(m) { mode = m; localStorage.setItem("prepMode", m); document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === m)); newRound(); }
+
+// ventetiden før neste runde; nullstilles når en ny runde starter, så den gamle ikke bytter ut den nye
+let roundTimer = null;
+function newRound() {
+  clearTimeout(roundTimer); roundTimer = null;
+  busy = false;
+  $("choices").classList.toggle("hide", mode !== "velg");
+  $("move").classList.toggle("hide", mode !== "flytt");
+  if (mode === "velg") roundPick(); else roundMove();
+}
+
+/* ---------- Velg bildet ---------- */
+function roundPick() {
+  task = PREP.pickTask(level, task && task.id);
+  $("say").textContent = task.say;
+  const n = task.choices.length;
+  $("choices").style.gridTemplateColumns = `repeat(${n === 4 ? 2 : n}, auto)`;
+  $("choices").style.setProperty("--cw", n === 4 ? "min(calc(30 * var(--vh)), 300px)" : n === 3 ? "min(calc(40 * var(--vh)), 320px)" : "min(calc(46 * var(--vh)), 380px)");
+  $("choices").innerHTML = task.choices.map(p => `<button class="choice" data-p="${p}" aria-label="${ART.prepWords[p]}">${ART.prep(p, task.ref, task.animal)}</button>`).join("");
+  $("choices").querySelectorAll(".choice").forEach(b => b.onclick = () => {
+    if (busy || b.classList.contains("wrong")) return;
+    if (b.dataset.p === task.prep) { b.classList.add("right"); win(b); }
+    else { b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong"); }
+  });
+}
+
+/* ---------- Flytt dyret ---------- */
+function roundMove() {
+  task = PREP.moveTask(level, task && task.id);
+  $("say").textContent = task.say;
+  showBase();
+  $("pet").innerHTML = ART.svg(task.animal);
+  $("pet").className = "pet";
+}
+const showBase = () => { $("scene").innerHTML = ART.scene(task.ref, null, task.animal, true); };
+// slipp (eller trykk) et sted på bildet
+function placeAt(cx, cy) {
+  if (busy) return false;
+  const r = $("scene").getBoundingClientRect();
+  if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return false;
+  const zone = PREP.zoneAt(task.ref, (cx - r.left) / r.width * 100, (cy - r.top) / r.height * 100);
+  if (!zone) return false;
+  $("scene").innerHTML = ART.scene(task.ref, zone, task.animal);
+  $("pet").classList.add("gone");
+  if (zone === task.prep) { win($("scene")); return true; }
+  busy = true;
+  $("scene").classList.remove("wrong"); void $("scene").offsetWidth; $("scene").classList.add("wrong");
+  setTimeout(() => { showBase(); $("pet").classList.remove("gone"); busy = false; }, 1300);
+  return true;
+}
+// dra dyret med finger eller mus
+let drag = null;
+$("pet").addEventListener("pointerdown", ev => {
+  if (busy) return;
+  const p = $("pet"), r = p.getBoundingClientRect();
+  drag = { dx: ev.clientX - r.left, dy: ev.clientY - r.top, w: r.width };
+  p.setPointerCapture(ev.pointerId);
+  p.classList.add("drag"); p.style.width = r.width / ZM() + "px";
+  movePet(ev);
+});
+function movePet(ev) { const p = $("pet"); p.style.left = (ev.clientX - drag.dx) / ZM() + "px"; p.style.top = (ev.clientY - drag.dy) / ZM() + "px"; }
+$("pet").addEventListener("pointermove", ev => { if (drag) movePet(ev); });
+$("pet").addEventListener("pointerup", ev => {
+  if (!drag) return;
+  const p = $("pet"); drag = null;
+  p.classList.remove("drag"); p.style.left = p.style.top = p.style.width = "";
+  placeAt(ev.clientX, ev.clientY);
+});
+// på storskjerm går det også an å bare trykke der dyret skal være
+$("scene").addEventListener("click", ev => { if (mode === "flytt") placeAt(ev.clientX, ev.clientY); });
+
+function win(from) {
+  busy = true; score++; $("score").textContent = score;
+  confetti(130, from); showBanner(pick(NICE));
+  roundTimer = setTimeout(newRound, 2600);
+}
+$("nextBtn").onclick = newRound;
+
+/* ---------- utskrift ---------- */
+function sheet(tasks) {
+  return `<section class="psheet"><div class="pname">Navn: <span></span></div><div class="pgrid">${tasks.map(t =>
+    `<div class="ptask"><div class="pt">${ART.svg(t.animal)}${t.prep === "over" ? `Tegn ${PREP.ANIMALS[t.animal]} som hopper over ${PREP.refWord(t.ref, t.prep)}.` : `Tegn eller lim ${PREP.ANIMALS[t.animal]} ${ART.prepWords[t.prep]} ${PREP.refWord(t.ref, t.prep)}.`}</div>
+     <div class="pscene">${ART.scene(t.ref, null, t.animal, t.prep === "i")}</div></div>`).join("")}</div>
+    <div class="pcut">Klipp ut: ${tasks.map(t => ART.svg(t.animal)).join("")}</div></section>`;
+}
+function printSheets(pages) {
+  $("printDlg").classList.remove("open");
+  let last = "", all = [];
+  for (let i = 0; i < pages * 4; i++) { const t = PREP.moveTask(level, last); last = t.id; all.push(t); }
+  const out = []; for (let i = 0; i < all.length; i += 4) out.push(sheet(all.slice(i, i + 4)));
+  $("printArea").innerHTML = out.join("");
+  setTimeout(() => window.print(), 60);
+}
+$("printBtn").onclick = () => $("printDlg").classList.add("open");
+$("printClose").onclick = () => $("printDlg").classList.remove("open");
+$("print1").onclick = () => printSheets(1);
+$("print2").onclick = () => printSheets(2);
+addEventListener("afterprint", () => { $("printArea").innerHTML = ""; });
+
+/* ---------- banner og konfetti ---------- */
+let bannerTimer;
+function showBanner(text, ms = 1500) { const b = $("banner"); b.textContent = text; b.classList.add("show"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("show"), ms); }
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const b = from ? from.getBoundingClientRect() : null;
+  const ox = b ? b.left + b.width / 2 : innerWidth / 2, oy = b ? b.top + b.height / 2 : innerHeight * .45;
+  for (let i = 0; i < n; i++) { const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+    bits.push({ x: ox, y: oy, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7, r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 }); }
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => { p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); cx.restore(); });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => setLevel(+b.dataset.level));
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === level));
+setMode(mode);
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

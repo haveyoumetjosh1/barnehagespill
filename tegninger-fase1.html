@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nye tegninger – fase 1</title>
+<link rel="stylesheet" href="felles.css?v=4">
+<style>
+  body { padding: 20px; }
+  h1 { margin: 0 0 4px; } h2 { margin: 26px 0 10px; }
+  p { color: var(--muted); margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border-radius: 18px; padding: 12px; text-align: center; font-weight: bold; font-size: 18px; }
+  .card .art { width: 100%; height: auto; display: block; }
+  .card.new { box-shadow: 0 0 0 3px var(--cheer); }
+  .sent { display: flex; gap: 14px; align-items: flex-end; background: var(--surface); border-radius: 20px; padding: 14px 18px; margin-bottom: 12px; flex-wrap: wrap; }
+  .w { text-align: center; font-size: 26px; font-weight: bold; width: 130px; }
+  .mx { display: grid; grid-template-columns: 90px repeat(14, 1fr); gap: 4px; align-items: center; font-size: 13px; font-weight: bold; text-align: center; }
+  .mx .art { width: 100%; height: auto; background: var(--surface); border-radius: 10px; }
+  .w .art { width: 120px; height: 120px; display: block; margin: 0 auto 4px; }
+</style>
+</head>
+<body>
+<h1>Nye tegninger – fase 1</h1>
+<p>Tegningene med gul kant er nye. Under er noen eksempler på bildesetninger.</p>
+<h2>Eksempler på setninger</h2>
+<div id="sents"></div>
+<h2>Personer</h2><div class="grid" id="people"></div>
+<h2>Handlinger – hver person</h2><div id="matrix"></div>
+<h2>Ting</h2><div class="grid" id="things"></div>
+<script src="kunst.js?v=12"></script>
+<script>
+const card = ([k, n, isNew]) => `<div class="card${isNew ? " new" : ""}">${ART.svg(k)}${n}</div>`;
+document.getElementById("people").innerHTML = [["gutt","gutten"],["jente","jenta"],["baby","babyen"],["mamma","mamma",1],["pappa","pappa",1],["bestemor","bestemor",1],["bestefar","bestefar",1],["katt","katten"],["hund","hunden"]].map(card).join("");
+const VN = {spiser:"spiser",drikker:"drikker",sover:"sover",lop:"løper",gar:"går",hopper:"hopper",leser:"leser",kaster:"kaster",sparker:"sparker",synger:"synger",maler:"maler",vasker:"vasker",sykler:"sykler",leker:"leker"};
+document.getElementById("matrix").innerHTML = `<div class="mx"><span></span>${ART.actions.map(k => `<span>${VN[k]}</span>`).join("")}${ART.people.map(p => `<span>${p}</span>${ART.actions.map(k => ART.act(k, p)).join("")}`).join("")}</div>`;
+document.getElementById("things").innerHTML = [["is","is",1],["vann","vann",1],["juice","juice",1],["suppe","suppe",1],["banan","banan"],["eple","eple"],["melk","melk"],["bok","bok"],["ball","ball"],["kake","kake"]].map(card).join("");
+const S = [[["gutt","Gutten"],["spiser","spiser","gutt"],["banan","banan"]],[["jente","Jenta"],["leser","leser","jente"],["bok","bok"]],[["pappa","Pappa"],["drikker","drikker","pappa"],["juice","juice"]],[["baby","Babyen"],["sover","sover","baby"]],[["bestemor","Bestemor"],["kaster","kaster","bestemor"],["ball","ballen"]]];
+document.getElementById("sents").innerHTML = S.map(s => `<div class="sent">${s.map(([k, w, who]) => `<div class="w">${who ? ART.act(k, who) : ART.svg(k)}${w}</div>`).join("")}</div>`).join("");
+</script>
+</body>
+</html>

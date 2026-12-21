@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo!</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  .caller { display: flex; gap: 44px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 22px 14px 8px; }
+  .ball {
+    width: clamp(190px, calc(22 * var(--vw)), 280px); aspect-ratio: 1; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--ball, var(--ink)); container-type: inline-size;
+    box-shadow: inset -12px -16px 0 rgba(0,0,0,.12);
+  }
+  .ball .inner {
+    width: 66%; aspect-ratio: 1; border-radius: 50%; background: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold;
+  }
+  .ball .col { font-size: 12cqw; line-height: 1; color: var(--ball, var(--ink)); min-height: 1em; }
+  .ball .val { font-size: 28cqw; line-height: 1; }
+  .ball.letters .val { font-size: 38cqw; }
+  .ball.pop { animation: roll .8s cubic-bezier(.3,1.5,.5,1); }
+  @keyframes roll { 0% { transform: translateY(-60px) rotate(-200deg) scale(.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+  .side { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .count { color: var(--muted); font-size: 18px; }
+  .count b { color: var(--ink); font-size: 24px; }
+  .btn.on { background: var(--track); border-color: var(--ink); }
+  .tools { padding: 10px 14px 0; }
+
+  /* tavla med alt som er trukket */
+  .board { max-width: 1100px; margin: 18px auto 30px; padding: 0 14px; }
+  .brow { display: flex; gap: 4px; margin-bottom: 4px; align-items: center; }
+  .bhead {
+    width: 44px; height: 44px; border-radius: 10px; color: #fff; font-weight: bold; font-size: 26px;
+    display: flex; align-items: center; justify-content: center; flex: none;
+  }
+  .bcell {
+    flex: 1; min-width: 0; height: 44px; border-radius: 8px; background: var(--surface); color: #B4C0D6;
+    display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 19px;
+    transition: background .3s, color .3s;
+  }
+  .bcell.on { color: #fff; }
+  .bcell.last {
+    position: relative; z-index: 1; transform: scale(1.18);
+    outline: 4px solid var(--ink); outline-offset: 2px; animation: called .6s;
+  }
+  @keyframes called { 0% { transform: scale(1.8); } }
+
+  /* raden til siste tall lyser opp, resten dempes */
+  .brow { border-radius: 12px; padding: 3px; transition: background .3s, opacity .3s; }
+  .brow.active { background: color-mix(in srgb, var(--rowc) 16%, white); box-shadow: 0 0 0 3px var(--rowc); }
+  .board.has-active .brow:not(.active) { opacity: .5; }
+
+  /* B I N G O-stripe: viser hvilken kolonne på brettet barna skal se i */
+  .colstrip { display: flex; gap: 6px; }
+  .colstrip span {
+    width: 52px; height: 52px; border-radius: 12px; background: var(--track); color: #B4C0D6;
+    display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 30px;
+    transition: transform .3s, background .3s, color .3s;
+  }
+  .colstrip span.on { color: #fff; transform: scale(1.25); }
+  .look { color: var(--muted); font-size: 18px; min-height: 26px; }
+  .look b { color: var(--ink); }
+  .board.letters { display: grid; grid-template-columns: repeat(15, 1fr); gap: 5px; }
+  .board.letters .bcell { height: 58px; font-size: 30px; }
+
+  /* vinduer */
+  #cardsDlg .panel { width: min(980px, 100%); }
+  #checkDlg .panel { width: min(460px, 100%); }
+  .form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  .panel label { font-weight: bold; }
+  .panel input[type=number] { font-size: 22px; width: 90px; }
+  .panel textarea { height: 90px; font-size: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 12px; }
+
+  /* ett bingobrett */
+  .bcard { border: 3px solid var(--c, var(--ink)); border-radius: 14px; padding: 8px; background: #fff; break-inside: avoid; }
+  .bcard .who { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+  .bcard .who .name { font-size: 18px; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bcard .who .id { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .grid { display: grid; gap: 3px; }
+  .grid div {
+    aspect-ratio: 1; border-radius: 6px; border: 2px solid var(--line); display: flex; align-items: center;
+    justify-content: center; font-weight: bold; font-size: 20px;
+  }
+  .grid .h { border: none; color: #fff; background: var(--c, var(--ink)); }
+  .grid .free { padding: 0; position: relative; }
+  .grid .free:not(.mark):not(.win) { background: #fff; }
+  /* fri rute: tom stjerne med mørk strek, som barna kan fargelegge selv */
+  .grid .free .fargestjerne { position: absolute; inset: 4%; width: 92%; height: 92%; display: block; }
+  .fri { display: flex; flex-direction: column; align-items: center; line-height: 1; } .fri .ico { width: 2.6em; height: 2.6em; margin-bottom: 1px; }
+  .grid .mark { background: #FFE9B3; border-color: var(--cheer); }
+  .grid .win { background: #1F9E66; border-color: #1F9E66; color: #fff; }
+  .result { font-size: 26px; font-weight: bold; text-align: center; margin: 10px 0; }
+
+  /* stor visning av hvert trekk: hele skjermen i ballens farge.
+     Så krymper fargen til en sirkel som legger seg nøyaktig over ballen, en hvit skive vokser fram
+     i midten og tallet blir mørkt, slik at det ender opp likt ballen. Ingen hopp i fargen. */
+  .reveal {
+    position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+    background: var(--rc); cursor: pointer;
+    clip-path: circle(var(--r, 150vmax) at var(--cx, 50%) var(--cy, 50%));
+  }
+  .reveal.show { display: flex; }
+  .rv-disc {
+    position: fixed; left: var(--cx, 50%); top: var(--cy, 50%); width: 0; height: 0;
+    transform: translate(-50%, -50%); border-radius: 50%; background: #fff;
+  }
+  .rv-inner {
+    position: relative; display: flex; flex-direction: column; align-items: center; font-weight: bold; line-height: .95;
+    color: #fff; animation: rvIn .45s cubic-bezier(.3,1.5,.5,1);
+  }
+  @keyframes rvIn { from { transform: scale(.4); opacity: 0; } }
+  .rv-col { font-size: min(calc(18 * var(--vh)), calc(14 * var(--vw))); }
+  .rv-val { font-size: min(calc(62 * var(--vh)), calc(44 * var(--vw))); }
+  .reveal.letters .rv-val { font-size: min(calc(78 * var(--vh)), calc(60 * var(--vw))); }
+  /* selve flyturen: alt beveger seg i samme tempo */
+  .reveal.fly { transition: clip-path .85s cubic-bezier(.65,0,.35,1); }
+  .reveal.fly .rv-disc { transition: width .85s cubic-bezier(.65,0,.35,1), height .85s cubic-bezier(.65,0,.35,1); }
+  .reveal.fly .rv-inner { transition: transform .85s cubic-bezier(.65,0,.35,1), color .6s ease .25s; color: var(--ink); }
+  .reveal.fly .rv-col { transition: opacity .3s; opacity: 0; }
+
+  /* BINGO-kunngjøring over hele skjermen */
+  .winner {
+    position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center;
+    justify-content: center; gap: calc(2 * var(--vh)); background: var(--cheer); color: #fff; cursor: pointer; text-align: center;
+  }
+  .winner.show { display: flex; }
+  .w-big { font-size: min(calc(30 * var(--vh)), calc(22 * var(--vw))); font-weight: bold; line-height: 1; animation: wBig .9s cubic-bezier(.3,1.6,.5,1); transition: font-size .6s ease; }
+  @keyframes wBig { 0% { transform: scale(.2) rotate(-12deg); opacity: 0; } }
+  .w-name { font-size: min(calc(13 * var(--vh)), calc(10 * var(--vw))); font-weight: bold; color: var(--ink); line-height: 1.1; transition: font-size .6s ease; }
+  .w-what { font-size: min(calc(5 * var(--vh)), calc(4 * var(--vw))); color: var(--ink); opacity: .75; white-space: pre-wrap; max-width: calc(90 * var(--vw)); }
+  /* etter et øyeblikk: BINGO blir mindre, og vinnertallet og brettet glir fram */
+  .winner.detail .w-big { font-size: min(calc(11 * var(--vh)), calc(8 * var(--vw))); }
+  .winner.detail .w-name { font-size: min(calc(6 * var(--vh)), calc(4.5 * var(--vw))); }
+  .winner.detail .w-what { font-size: min(calc(3.4 * var(--vh)), calc(2.6 * var(--vw))); }
+  /* fullt brett: egen farge, regnbuekant og større tittel */
+  .winner.full { background: #8B5BD6; box-shadow: inset 0 0 0 calc(2.2 * var(--vh)) #F7B32B, inset 0 0 0 calc(4.4 * var(--vh)) #E8473F, inset 0 0 0 calc(6.6 * var(--vh)) #2F6FDB; }
+  .winner.full .w-big { font-size: min(calc(22 * var(--vh)), calc(10.5 * var(--vw))); color: #FFE27A; }
+  .winner.full .w-name, .winner.full .w-what { color: #fff; }
+  .winner.full.detail .w-big { font-size: min(calc(10 * var(--vh)), calc(6 * var(--vw))); }
+  .w-stage { display: none; align-items: center; justify-content: center; gap: calc(4 * var(--vw)); }
+  .winner.detail .w-stage { display: flex; animation: wIn .8s ease both; }
+  @keyframes wIn { from { opacity: 0; transform: translateY(24px) scale(.96); } }
+  .w-ball { width: min(calc(28 * var(--vh)), calc(20 * var(--vw))); flex: none; }
+  .w-ball .inner { color: var(--ink); }
+  .w-cards { display: flex; gap: calc(2 * var(--vw)); }
+  .w-cards .bcard { width: var(--cw, min(calc(46 * var(--vh)), calc(38 * var(--vw)))); container-type: inline-size; padding: 2.5cqw; border-width: 4px; }
+  .w-cards .bcard .who .name { font-size: 7cqw; }
+  .w-cards .bcard .who .id { font-size: 3.5cqw; }
+  .w-cards .grid div { font-size: 8cqw; color: var(--ink); }
+  .w-cards .grid .h, .w-cards .grid .win { color: #fff; }
+  .w-cards .grid .free { font-size: 3cqw; }
+  .w-cards.letters .grid div { font-size: 11cqw; }
+  .w-cards .grid .just { box-shadow: 0 0 0 4px var(--ink); animation: just 1s ease .9s 2; }
+  @keyframes just { 50% { transform: scale(1.15); } }
+  .w-tap { position: absolute; bottom: calc(3 * var(--vh)); font-size: 16px; color: var(--ink); opacity: .6; }
+  canvas#confetti { z-index: 60; }
+
+  #printArea { display: none; }
+  .hidden { display: none; }
+
+  /* utskrift: ett brett per ark, så stort som mulig */
+  @media print {
+    @page { size: A4 portrait; margin: 12mm; }
+    html, body { background: #fff; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    #printArea .bcard {
+      width: 100%; border-width: 4px; border-radius: 6mm; padding: 6mm;
+      break-after: page; page-break-after: always;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    #printArea .bcard:last-child { break-after: auto; page-break-after: auto; }
+    #printArea .bcard .who { margin-bottom: 5mm; }
+    #printArea .bcard .who .name { font-size: 40px; }
+    #printArea .bcard .who .id { font-size: 16px; }
+    #printArea .grid { gap: 2mm; }
+    #printArea .grid div { font-size: 56px; border: 3px solid #999; border-radius: 3mm; }
+    #printArea .grid .h { font-size: 60px; border: none; }
+    #printArea .grid .free { padding: 0; }
+    #printArea.letters .grid div { font-size: 80px; }
+  }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters" id="navLetters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers" id="navNumbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+<h1 id="title" class="hidden">Bingo</h1>
+
+<div class="caller">
+  <div class="ball" id="ball"><div class="inner"><div class="col" id="ballCol"></div><div class="val" id="ballVal">?</div></div></div>
+  <div class="side">
+    <button class="btn primary" id="callBtn">Trekk neste!</button>
+    <div class="colstrip" id="colstrip"></div>
+    <div class="look" id="look"></div>
+    <div class="count"><b id="called">0</b> av <b id="total">0</b> trukket</div>
+  </div>
+</div>
+<div class="actions tools">
+  <button class="btn" id="checkBtn">Sjekk et brett</button>
+  <button class="btn" id="cardsBtn">Lag og skriv ut brett</button>
+  <button class="btn" id="joinBtn" title="Lag og skriv ut brett til barn som vil være med midt i spillet">＋ Ny spiller</button>
+  <button class="btn" id="voiceBtn">Les opp: av</button>
+  <button class="btn" id="partyBtn" title="Feire alle som får bingo, eller bare den første som får 1 rekke, 2 rekker, 3 rekker og fullt brett"></button>
+  <button class="btn" id="newBtn">Nytt spill</button>
+</div>
+
+<div class="board" id="board"></div>
+
+<!-- lag brett -->
+<div class="dialog" id="cardsDlg">
+  <div class="panel">
+    <div class="panel-head"><h2>Bingobrett</h2><button class="btn" data-close="cardsDlg">Lukk</button></div>
+    <div class="form-row">
+      <label for="players">Hvor mange spillere?</label>
+      <input type="number" id="players" min="1" max="100" value="16">
+      <button class="btn" id="makeBtn">Lag nye brett</button>
+      <button class="btn" id="printBtn">Skriv ut</button>
+    </div>
+    <label for="playerNames">Navn på brettene (valgfritt, ett per linje)</label>
+    <textarea id="playerNames"></textarea>
+    <p>Alle brettene er forskjellige. Ekstra brett får «Spiller 12» osv. Hvert brett skrives ut på sitt eget ark. Spillkoden på brettet gjør at «Sjekk et brett» virker selv om siden lukkes.</p>
+    <div class="cards" id="cardList"></div>
+  </div>
+</div>
+
+<!-- ny spiller midt i spillet -->
+<div class="dialog" id="joinDlg">
+  <div class="panel">
+    <div class="panel-head"><h2>Ny spiller</h2><button class="btn" data-close="joinDlg">Lukk</button></div>
+    <label for="joinNames">Navn (ett per linje, eller skill med komma)</label>
+    <textarea id="joinNames" rows="3" placeholder="EMMA"></textarea>
+    <div class="form-row">
+      <button class="btn primary" id="joinPrint">Legg til og skriv ut</button>
+    </div>
+    <p id="joinNote"></p>
+    <div class="cards" id="joinList"></div>
+  </div>
+</div>
+
+<!-- sjekk et brett -->
+<div class="dialog" id="checkDlg">
+  <div class="panel">
+    <div class="panel-head"><h2>Sjekk et brett</h2><button class="btn" data-close="checkDlg">Lukk</button></div>
+    <div class="form-row">
+      <label for="checkNo">Brettnummer</label>
+      <input type="number" id="checkNo" min="1" value="1">
+      <button class="btn" id="doCheck">Sjekk</button>
+    </div>
+    <div class="result" id="checkResult"></div>
+    <div id="checkCard"></div>
+  </div>
+</div>
+
+<div class="reveal" id="reveal" title="Trykk for å gå videre"><div class="rv-disc" id="rvDisc"></div><div class="rv-inner" id="rvInner"><div class="rv-col" id="rvCol"></div><div class="rv-val" id="rvVal"></div></div></div>
+
+<div class="winner" id="winner" title="Trykk for å lukke">
+  <div class="w-big" id="wBig">BINGO!</div>
+  <div class="w-name" id="wName"></div>
+  <div class="w-what" id="wWhat"></div>
+  <div class="w-stage" id="wStage"></div>
+  <div class="w-tap">Trykk for å spille videre</div>
+</div>
+<canvas id="confetti"></canvas>
+
+<div id="printArea"></div>
+
+<script src="kunst.js?v=12"></script>
+<script>
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"]; // bokstavfargene
+const COL_COLORS = ["#E8473F", "#2F6FDB", "#1F9E66", "#E8890C", "#8B5BD6"]; // B I N G O
+const BINGO = ["B", "I", "N", "G", "O"];
+const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ".split(""); // det norske alfabetet
+const mode = new URLSearchParams(location.search).get("mode") === "numbers" ? "numbers" : "letters";
+const NUM = mode === "numbers";
+const KEY = "bingo-" + mode;
+document.getElementById(NUM ? "navNumbers" : "navLetters").classList.add("here");
+document.title = NUM ? "Tallbingo 1–75" : "Bokstavbingo";
+document.getElementById("title").textContent = NUM ? "Tallbingo 1–75" : "Bokstavbingo";
+
+const $ = id => document.getElementById(id);
+function letterHTML(ch) {
+  ch = String(ch);
+  if (ch === "I") return '<span class="bar-i" role="img" aria-label="I"></span>';
+  return ch.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+/* ---------- fair randomness ----------
+   Calls use the browser's crypto random generator: every remaining ball is equally likely.
+   Cards use a seeded generator so the same game code always rebuilds the same cards. */
+function cryptoInt(n) {
+  const max = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= max);
+  return buf[0] % n;
+}
+function seeded(seed) { // mulberry32
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function shuffleWith(a, rnd) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+/* ---------- the balls ---------- */
+const ALL = NUM ? Array.from({ length: 75 }, (_, i) => i + 1) : ABC.slice();
+const colOf = n => Math.floor((n - 1) / 15); // 0..4 = B I N G O
+const ballColor = v => NUM ? COL_COLORS[colOf(v)] : COLORS[String(v).codePointAt(0) % COLORS.length];
+
+/* ---------- saved state ---------- */
+let state = JSON.parse(localStorage.getItem(KEY) || "null") || {};
+if (!Array.isArray(state.called)) state.called = [];
+if (!state.announced || typeof state.announced !== "object") state.announced = {}; // brett -> antall rekker som er feiret (99 = fullt)
+if (!state.fullDone || typeof state.fullDone !== "object") state.fullDone = {}; // brett som har feiret fullt brett
+for (const k in state.announced) { const a = state.announced[k]; if (a === "line") state.announced[k] = 1; else if (a === "full" || a === 99) { state.announced[k] = (NUM ? 12 : 10); state.fullDone[k] = true; } }
+if (typeof state.best !== "number" || state.best > (NUM ? 12 : 10)) state.best = Math.max(0, ...Object.values(state.announced)); // flest rekker noen har nådd
+if (typeof state.firstFull !== "boolean") state.firstFull = Object.keys(state.fullDone).length > 0;
+// feiring: "all" = hver ny rekke på hvert brett, "first" = bare den første som når 1, 2, 3 ... rekker og fullt brett
+let party = localStorage.getItem("bingoParty") === "first" ? "first" : "all";
+if (!state.code) state.code = 1000 + cryptoInt(9000);
+if (!state.players) state.players = 16;
+if (!state.late || typeof state.late !== "object") state.late = {}; // brett lagt til midt i spillet: { nr: { name, cells } }
+if (typeof state.names !== "string") {
+  let kids = null;
+  try { kids = JSON.parse(localStorage.getItem("letterDrawNames") || "null"); } catch (e) {}
+  if (!Array.isArray(kids) || !kids.length) kids = ["OLA","KARI","PER","LIV","NOA","EMMA","JONAS","SARA","ELI","TOR","MIA"];
+  state.names = kids.join("\n");
+}
+let voice = localStorage.getItem("bingoVoice") === "1";
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+
+/* ---------- cards ----------
+   Numbers: classic 5x5, B 1-15, I 16-30, N 31-45 (free middle), G 46-60, O 61-75.
+   Letters: 4x4 with 16 different letters picked from A-Z. */
+function makeCards(code, count) {
+  const rnd = seeded(code * 7919 + (NUM ? 1 : 2));
+  const cards = [], seen = new Set();
+  let guard = 0;
+  while (cards.length < count && guard++ < count * 50) {
+    let cells;
+    if (NUM) {
+      const cols = [0, 1, 2, 3, 4].map(c => shuffleWith(Array.from({ length: 15 }, (_, i) => c * 15 + i + 1), rnd).slice(0, 5));
+      cells = [];
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(r === 2 && c === 2 ? "FREE" : cols[c][r]);
+    } else {
+      cells = shuffleWith(ABC.slice(), rnd).slice(0, 16);
+    }
+    const sig = cells.join(",");
+    if (seen.has(sig)) continue; // never two cards the same
+    seen.add(sig);
+    cards.push(cells);
+  }
+  // brett laget midt i spillet er lagret som de er
+  cards.forEach((_, i) => { if (state.late[i] && state.late[i].cells) cards[i] = state.late[i].cells; });
+  return cards;
+}
+// nytt brett midt i spillet: lages av det som ikke er trukket ennå, så alle rutene kan bli krysset av
+function lateCells() {
+  const fresh = v => !state.called.includes(v);
+  const take = (pool, k) => {
+    const a = shuffleWith(pool.filter(fresh), Math.random), b = shuffleWith(pool.filter(v => !fresh(v)), Math.random);
+    return shuffleWith(a.concat(b).slice(0, k), Math.random);
+  };
+  if (!NUM) return take(ABC, 16);
+  const cols = [0, 1, 2, 3, 4].map(c => take(Array.from({ length: 15 }, (_, i) => c * 15 + i + 1), 5));
+  const cells = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) cells.push(r === 2 && c === 2 ? "FREE" : cols[c][r]);
+  return cells;
+}
+const size = () => NUM ? 5 : 4;
+function lines() {
+  const n = size(), L = [];
+  for (let r = 0; r < n; r++) L.push([...Array(n)].map((_, c) => r * n + c));
+  for (let c = 0; c < n; c++) L.push([...Array(n)].map((_, r) => r * n + c));
+  L.push([...Array(n)].map((_, i) => i * n + i));
+  L.push([...Array(n)].map((_, i) => i * n + (n - 1 - i)));
+  return L;
+}
+function playerName(i) {
+  if (state.late[i]) return state.late[i].name;
+  const list = state.names.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+  return list[i] || "Spiller " + (i + 1);
+}
+// trekk som teller for brett i: en ny spiller er med fra det trekket de kom inn i spillet
+const callsFor = () => state.called;
+const STAR_OUTLINE = `<svg class="fargestjerne" viewBox="0 0 100 100" role="img" aria-label="Fri rute: stjerne til å fargelegge"><path d="M50 7 L62.3 35.2 L93 38.1 L69.9 58.6 L76.6 88.7 L50 73 L23.4 88.7 L30.1 58.6 L7 38.1 L37.7 35.2 Z" fill="#fff" stroke="#1E2A4A" stroke-width="5" stroke-linejoin="round"/></svg>`;
+function cardHTML(cells, i, marks) {
+  const n = size(), color = COLORS[i % COLORS.length];
+  let h = `<div class="bcard" style="--c:${color}"><div class="who"><span class="name">${[...playerName(i)].map(letterHTML).join("")}</span><span class="id">Brett ${i + 1} · Spill ${state.code}</span></div>`;
+  h += `<div class="grid" style="grid-template-columns:repeat(${n},1fr)">`;
+  if (NUM) h += BINGO.map((b, c) => `<div class="h" style="background:${COL_COLORS[c]}">${letterHTML(b)}</div>`).join("");
+  cells.forEach((v, k) => {
+    const cls = v === "FREE" ? "free" : "";
+    const m = marks ? marks[k] || "" : "";
+    h += `<div class="${cls} ${m}">${v === "FREE" ? STAR_OUTLINE : letterHTML(v)}</div>`;
+  });
+  return h + "</div></div>";
+}
+function renderCards() {
+  const cards = makeCards(state.code, state.players);
+  const html = cards.map((c, i) => cardHTML(c, i)).join("");
+  $("cardList").innerHTML = html;
+  $("printArea").innerHTML = html;
+  $("printArea").classList.toggle("letters", !NUM);
+  return cards;
+}
+
+/* ---------- board ---------- */
+function renderBoard() {
+  const b = $("board");
+  b.className = "board" + (NUM ? "" : " letters");
+  if (NUM) {
+    b.innerHTML = BINGO.map((L, c) => `<div class="brow" style="--rowc:${COL_COLORS[c]}"><div class="bhead" style="background:${COL_COLORS[c]}">${letterHTML(L)}</div>` +
+      Array.from({ length: 15 }, (_, i) => `<div class="bcell" id="b${c * 15 + i + 1}">${c * 15 + i + 1}</div>`).join("") + "</div>").join("");
+  } else {
+    b.innerHTML = ABC.map(ch => `<div class="bcell" id="b${ch}">${letterHTML(ch)}</div>`).join("");
+  }
+  state.called.forEach(v => light(v, false));
+  const last = state.called[state.called.length - 1];
+  if (last != null) { showBall(last, false); $("b" + last).classList.add("last"); }
+  else { $("ballCol").textContent = ""; $("ballVal").textContent = "?"; $("ball").style.removeProperty("--ball"); markActive(null); }
+  updateCount();
+}
+function light(v) {
+  const el = $("b" + v);
+  el.classList.add("on");
+  el.style.background = ballColor(v);
+}
+function updateCount() {
+  $("called").textContent = state.called.length;
+  $("total").textContent = ALL.length;
+  const over = state.called.length >= ALL.length;
+  $("callBtn").disabled = over;
+  $("callBtn").textContent = over ? "Alle er trukket!" : "Trekk neste!";
+}
+// lys opp raden (B, I, N, G eller O) og vis hvor på brettet barna skal se
+function markActive(v) {
+  const col = NUM && v != null ? colOf(v) : -1;
+  document.querySelectorAll(".brow").forEach((r, i) => r.classList.toggle("active", i === col));
+  $("board").classList.toggle("has-active", col >= 0);
+  $("colstrip").innerHTML = NUM ? BINGO.map((L, i) =>
+    `<span class="${i === col ? "on" : ""}" style="${i === col ? "background:" + COL_COLORS[i] : ""}">${letterHTML(L)}</span>`).join("") : "";
+  $("look").innerHTML = col >= 0 ? `Se under <b>${letterHTML(BINGO[col])}</b> på brettet ditt` : "";
+}
+
+function showBall(v, animate) {
+  markActive(v);
+  const ball = $("ball");
+  ball.classList.toggle("letters", !NUM);
+  ball.style.setProperty("--ball", ballColor(v));
+  $("ballCol").innerHTML = NUM ? letterHTML(BINGO[colOf(v)]) : "";
+  $("ballVal").innerHTML = letterHTML(v);
+  if (animate) { ball.classList.remove("pop"); void ball.offsetWidth; ball.classList.add("pop"); }
+}
+function say(v) {
+  if (!voice || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const text = NUM ? `${BINGO[colOf(v)]}, ${v}` : String(v);
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "nb-NO";
+  const nb = speechSynthesis.getVoices().find(x => /^(nb|no|nn)\b/i.test(x.lang));
+  if (nb) u.voice = nb;
+  speechSynthesis.speak(u);
+}
+
+let revealing = false;
+function callNext() {
+  if (revealing) return;
+  const left = ALL.filter(v => !state.called.includes(v));
+  if (!left.length) return;
+  const v = left[cryptoInt(left.length)]; // truly random, every ball equally likely
+  state.called.push(v);
+  save();
+  say(v);
+  reveal(v, () => {
+    document.querySelectorAll(".bcell.last").forEach(e => e.classList.remove("last"));
+    showBall(v, false);
+    light(v);
+    $("b" + v).classList.add("last");
+    updateCount();
+    autoCheck();
+  });
+}
+
+/* først stort og alene over hele skjermen, så krymper fargen inn i ballen */
+function reveal(v, done) {
+  const rv = $("reveal"), inner = $("rvInner"), disc = $("rvDisc");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  revealing = true;
+  // start: hele skjermen i fargen, stort hvitt tall i midten
+  rv.classList.remove("fly");
+  rv.style.setProperty("--rc", ballColor(v));
+  rv.style.removeProperty("--r"); rv.style.removeProperty("--cx"); rv.style.removeProperty("--cy");
+  rv.classList.toggle("letters", !NUM);
+  $("rvCol").innerHTML = NUM ? letterHTML(BINGO[colOf(v)]) : "";
+  $("rvCol").style.display = NUM ? "" : "none";
+  $("rvVal").innerHTML = letterHTML(v);
+  inner.style.transform = "";
+  disc.style.width = disc.style.height = "0px";
+  rv.classList.add("show");
+  let stage = 0, t1, t2;
+  function fly() {
+    if (stage) return; stage = 1;
+    clearTimeout(t1);
+    $("ball").classList.toggle("letters", !NUM); // riktig størrelse å sikte mot
+    // skjermposisjoner omregnet til CSS-piksler (siden kan være forstørret på stor skjerm)
+    const Z = ZM(), R = el => { const q = el.getBoundingClientRect(); return { left: q.left / Z, top: q.top / Z, width: q.width / Z, height: q.height / Z }; };
+    const ball = R($("ball"));
+    const cx = ball.left + ball.width / 2, cy = ball.top + ball.height / 2;
+    // hvor det store tallet står nå, og hvor stort tallet i ballen er
+    const val = R($("rvVal"));
+    const vx = val.left + val.width / 2, vy = val.top + val.height / 2;
+    const k = parseFloat(getComputedStyle($("ballVal")).fontSize) / parseFloat(getComputedStyle($("rvVal")).fontSize);
+    const ballValBox = R($("ballVal"));
+    const tx = cx - vx, ty = (ballValBox.top + ballValBox.height / 2) - vy;
+    void rv.offsetWidth;
+    rv.classList.add("fly");
+    rv.style.setProperty("--cx", cx + "px");
+    rv.style.setProperty("--cy", cy + "px");
+    rv.style.setProperty("--r", ball.width / 2 + "px");
+    disc.style.width = disc.style.height = ball.width * 0.66 + "px";
+    // flytt tallet slik at midten havner der tallet i ballen står (skalering rundt tallets midte)
+    const box = R(inner);
+    const ox = vx - box.left, oy = vy - box.top;
+    inner.style.transformOrigin = `${ox}px ${oy}px`;
+    inner.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    t2 = setTimeout(finish, reduce ? 0 : 870);
+  }
+  function finish() {
+    if (stage === 2) return; stage = 2;
+    clearTimeout(t1); clearTimeout(t2);
+    done();                      // ballen får ny farge og nytt tall i samme øyeblikk ...
+    rv.classList.remove("show", "fly"); // ... som det store laget forsvinner, så ingenting hopper
+    revealing = false;
+  }
+  rv.onclick = () => (stage ? finish() : fly());
+  t1 = setTimeout(fly, reduce ? 600 : 1800);
+}
+
+/* ---------- checking ---------- */
+function check() {
+  const no = parseInt($("checkNo").value, 10);
+  const cards = makeCards(state.code, state.players);
+  if (!(no >= 1 && no <= cards.length)) {
+    $("checkResult").textContent = `Det finnes ikke noe brett ${$("checkNo").value || ""}. Brettene går fra 1 til ${cards.length}.`;
+    $("checkCard").innerHTML = "";
+    return;
+  }
+  const cells = cards[no - 1], got = callsFor(no - 1);
+  const hit = cells.map(v => v === "FREE" || got.includes(v));
+  const marks = hit.map(h => h ? "mark" : "");
+  const winning = lines().filter(l => l.every(k => hit[k]));
+  winning.forEach(l => l.forEach(k => marks[k] = "win"));
+  const missing = hit.filter(h => !h).length;
+  let msg, pre = "", post = "";
+  const ico = k => `<span class="ico">${ART.svg(k)}</span> `;
+  if (missing === 0) { msg = "FULLT BRETT! BINGO!"; pre = ico("stjerne"); post = " " + ico("stjerne"); }
+  else if (winning.length) { msg = `BINGO! ${winning.length > 1 ? winning.length + " rekker" : "En rekke"}!`; pre = ico("fest"); }
+  else {
+    const best = Math.min(...lines().map(l => l.filter(k => !hit[k]).length));
+    msg = `Ikke ennå: ${best} til for en rekke`;
+  }
+  $("checkResult").innerHTML = pre + [...msg].map(letterHTML).join("") + post; // rett I også her
+  $("checkCard").innerHTML = cardHTML(cells, no - 1, marks);
+}
+
+/* Etter hvert trekk sjekkes alle brettene. Et brett kunngjøres én gang for første rekke,
+   og én gang til hvis det blir fullt. «Sjekk et brett» viser bare resultatet, uten feiring. */
+function autoCheck() {
+  const cards = makeCards(state.code, state.players);
+  const fresh = [], full = [];
+  cards.forEach((cells, i) => {
+    const got = callsFor(i);
+    const hit = cells.map(v => v === "FREE" || got.includes(v));
+    if (hit.every(Boolean)) {
+      // fullt brett feires for seg selv, ikke som «12 rekker»
+      if (!state.fullDone[i]) { state.fullDone[i] = true; full.push({ i, full: true }); }
+      state.announced[i] = lines().length;
+      return;
+    }
+    const rows = lines().filter(l => l.every(k => hit[k])).length;
+    const before = state.announced[i] || 0;
+    if (rows <= before) return;
+    state.announced[i] = rows;
+    fresh.push({ i, rows });
+  });
+  if (!fresh.length && !full.length) return;
+  // «bare først»: bare brett som når flere rekker enn noen har hatt før (alle som når det samtidig er delt først)
+  const best = state.best;
+  if (fresh.length) state.best = Math.max(best, ...fresh.map(w => w.rows));
+  const firstFull = state.firstFull;
+  if (full.length) state.firstFull = true;
+  save();
+  const rowsShow = party === "first" ? fresh.filter(w => w.rows > best && w.rows === state.best) : fresh;
+  const fullShow = party === "first" && firstFull ? [] : full;
+  // rekkene først, så fullt brett som en egen, større feiring etterpå
+  if (rowsShow.length) queue.push({ list: rowsShow, full: false });
+  if (fullShow.length) queue.push({ list: fullShow, full: true });
+  if (!$("winner").classList.contains("show")) nextWinner();
+}
+
+/* kunngjør vinneren stort over hele skjermen, med konfetti (og stemme hvis «Les opp» er på) */
+let queue = [];
+function nextWinner() { const q = queue.shift(); if (q) announce(q.list, q.full); }
+function announce(list, isFull) {
+  const names = list.map(w => playerName(w.i));
+  const said = names.length > 1 ? names.slice(0, -1).join(", ") + " og " + names[names.length - 1] : names[0];
+  const rowsTxt = r => r === 1 ? "en rekke" : r + " rekker";
+  const what = w => (party === "first" ? "først til " : "") + (isFull ? "fullt brett" : rowsTxt(w.rows));
+  $("wBig").innerHTML = [...(isFull ? "FULLT BRETT!" : "BINGO!")].map(letterHTML).join("");
+  $("winner").classList.toggle("full", !!isFull);
+  $("wName").innerHTML = [...said].map(letterHTML).join("");
+  $("wWhat").textContent = list.map(w => `Brett ${w.i + 1}: ${what(w)}`).join("   ");
+
+  // tallet som ga bingo, og brettet/brettene med vinnerrekka markert
+  const v = state.called[state.called.length - 1];
+  const ballHTML = `<div class="ball w-ball${NUM ? "" : " letters"}" style="--ball:${ballColor(v)}"><div class="inner">` +
+    `<div class="col">${NUM ? letterHTML(BINGO[colOf(v)]) : ""}</div><div class="val">${letterHTML(v)}</div></div></div>`;
+  const cards = makeCards(state.code, state.players);
+  const cardsHTML = list.map(w => {
+    const cells = cards[w.i];
+    const got = callsFor(w.i), hit = cells.map(x => x === "FREE" || got.includes(x));
+    const marks = hit.map(h => h ? "mark" : "");
+    lines().filter(l => l.every(k => hit[k])).forEach(l => l.forEach(k => marks[k] = "win"));
+    cells.forEach((x, k) => { if (x === v) marks[k] += " just"; });
+    return cardHTML(cells, w.i, marks);
+  }).join("");
+  const stage = $("wStage");
+  stage.innerHTML = ballHTML + `<div class="w-cards${NUM ? "" : " letters"}">${cardsHTML}</div>`;
+  stage.style.setProperty("--cw", list.length > 1 ? `min(calc(34 * var(--vh)), calc(${Math.floor(62 / list.length)} * var(--vw)))` : "min(calc(46 * var(--vh)), calc(38 * var(--vw)))");
+
+  const w = $("winner");
+  clearTimeout(w._t);
+  w.classList.remove("detail");
+  w.classList.add("show");
+  w._t = setTimeout(() => w.classList.add("detail"), 1400);
+  confetti(300);
+  setTimeout(() => confetti(200), 700);
+  if (isFull) { setTimeout(() => confetti(300), 1500); setTimeout(() => confetti(250), 2400); }
+  if (voice && "speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(`${isFull ? "Fullt brett!" : "Bingo!"} ${said.toLowerCase()} ${party === "first" ? "er først til " : "har "}${isFull ? "fullt brett" : rowsTxt(list[0].rows)}!`);
+    u.lang = "nb-NO";
+    const nb = speechSynthesis.getVoices().find(x => /^(nb|no|nn)\b/i.test(x.lang));
+    if (nb) u.voice = nb;
+    speechSynthesis.speak(u);
+  }
+}
+function closeWinner() { const w = $("winner"); clearTimeout(w._t); w.classList.remove("show", "detail", "full"); setTimeout(nextWinner, 250); }
+$("winner").onclick = closeWinner;
+
+/* konfetti */
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  if (from) { // sprut ut fra tingen som ble trykket på
+    const b = from.getBoundingClientRect(), ox = b.left + b.width / 2, oy = b.top + b.height / 2, sp = Math.min(b.width, 70);
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+      bits.push({ x: ox + (Math.random() - .5) * sp, y: oy + (Math.random() - .5) * sp * .5, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7,
+        r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 });
+    }
+    if (!raf) raf = requestAnimationFrame(tick);
+    return;
+  }
+  for (let k = 0; k < n; k++) bits.push({
+    x: innerWidth * (0.2 + Math.random() * 0.6), y: innerHeight * .35,
+    vx: (Math.random() - .5) * 18, vy: -Math.random() * 18 - 4,
+    r: Math.random() * 7 + 4, c: COLORS[k % COLORS.length], a: Math.random() * 6, life: 0
+  });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => {
+    p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a);
+    cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+    cx.restore();
+  });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 320);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+/* ---------- wiring ---------- */
+$("callBtn").onclick = callNext;
+$("newBtn").onclick = () => {
+  if (state.called.length && !confirm("Starte et nytt spill? Trekningene slettes (brettene er de samme).")) return;
+  state.called = []; state.announced = {}; state.best = 0; state.fullDone = {}; state.firstFull = false; queue = []; save(); renderBoard();
+};
+$("voiceBtn").onclick = () => {
+  voice = !voice; localStorage.setItem("bingoVoice", voice ? "1" : "0"); voiceLabel();
+};
+$("partyBtn").onclick = () => {
+  party = party === "all" ? "first" : "all"; localStorage.setItem("bingoParty", party); partyLabel();
+};
+function partyLabel() { $("partyBtn").textContent = party === "all" ? "Feir: alle bingo" : "Feir: bare den første"; }
+partyLabel();
+function voiceLabel() {
+  $("voiceBtn").textContent = "Les opp: " + (voice ? "på" : "av");
+  $("voiceBtn").classList.toggle("on", voice);
+}
+$("cardsBtn").onclick = () => {
+  $("players").value = state.players; $("playerNames").value = state.names;
+  renderCards(); $("cardsDlg").classList.add("open");
+};
+function readCardForm() {
+  state.players = Math.max(1, Math.min(100, parseInt($("players").value, 10) || 16));
+  $("players").value = state.players;
+  state.names = $("playerNames").value;
+  save();
+}
+$("players").onchange = () => { readCardForm(); renderCards(); };
+$("playerNames").oninput = () => { readCardForm(); renderCards(); };
+$("makeBtn").onclick = () => {
+  if (state.called.length && !confirm("Nye brett betyr nytt spill. Slette trekningene også?")) return;
+  readCardForm();
+  state.code = 1000 + cryptoInt(9000);
+  state.called = [];
+  state.announced = {};
+  state.best = 0; state.fullDone = {}; state.firstFull = false; queue = [];
+  state.late = {};
+  save(); renderCards(); renderBoard();
+};
+$("printBtn").onclick = () => { readCardForm(); renderCards(); window.print(); };
+/* ---------- ny spiller midt i spillet ----------
+   Brettene lages i samme rekkefølge hver gang, så nye brett legges bare til bak de gamle:
+   ingen brett som allerede er skrevet ut endrer seg. Den nye er med fra neste trekk. */
+$("joinBtn").onclick = () => {
+  $("joinNames").value = ""; $("joinList").innerHTML = "";
+  $("joinNote").textContent = state.called.length
+    ? `Det er trukket ${state.called.length} til nå. De nye brettene lages bare av det som ikke er trukket ennå, så de nye er med for fullt fra neste trekk.`
+    : "Spillet har ikke startet ennå, så de nye er med fra første trekk.";
+  $("joinDlg").classList.add("open"); $("joinNames").focus();
+};
+$("joinPrint").onclick = () => {
+  const names = $("joinNames").value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).slice(0, 100 - state.players);
+  if (!names.length) { $("joinNames").focus(); return; }
+  const first = state.players;
+  names.forEach((n, k) => state.late[first + k] = { name: n.toUpperCase(), cells: lateCells() });
+  state.players += names.length;
+  save();
+  const cards = makeCards(state.code, state.players);
+  // er det ikke nok igjen å lage et helt brett av, er de trukne rutene krysset av allerede
+  const html = names.map((_, k) => { const c = cards[first + k]; return cardHTML(c, first + k, c.map(v => state.called.includes(v) ? "mark" : "")); }).join("");
+  $("joinList").innerHTML = html;
+  $("joinNote").textContent = names.length > 1 ? `Brett ${first + 1}–${first + names.length} er laget.` : `Brett ${first + 1} er laget.`;
+  $("joinNames").value = "";
+  // skriv ut bare de nye brettene
+  $("printArea").innerHTML = html; $("printArea").classList.toggle("letters", !NUM);
+  restoreAfterPrint = true;
+  window.print();
+  autoCheck();
+};
+let restoreAfterPrint = false;
+addEventListener("afterprint", () => { if (restoreAfterPrint) { restoreAfterPrint = false; renderCards(); } });
+$("joinNames").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("joinPrint").click(); };
+$("checkBtn").onclick = () => { $("checkResult").textContent = ""; $("checkCard").innerHTML = ""; $("checkDlg").classList.add("open"); $("checkNo").focus(); };
+$("doCheck").onclick = check;
+$("checkNo").onkeydown = e => { if (e.key === "Enter") check(); };
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => $(b.dataset.close).classList.remove("open"));
+document.addEventListener("keydown", e => {
+  if ($("winner").classList.contains("show")) {
+    if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); closeWinner(); }
+    return;
+  }
+  if (e.code === "Space" && !document.querySelector(".dialog.open")) { e.preventDefault(); callNext(); }
+});
+
+save();
+voiceLabel();
+renderBoard();
+renderCards();
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

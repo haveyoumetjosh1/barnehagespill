@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lykkehjulet</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  /* hjulet fyller hele skjermen; innstillingene ligger bak skiftenøkkelen */
+  .game { position: relative; padding: 10px 16px 14px; }
+  .tool-btn { position: absolute; top: 10px; right: 16px; z-index: 5; width: 58px; height: 58px; border-radius: 18px; border: 0; padding: 9px; cursor: pointer;
+    background: #fff; box-shadow: 0 5px 0 #D7DEE9, 0 8px 16px rgba(30,60,120,.12); }
+  .tool-btn:hover { transform: translateY(-1px); }
+  .tool-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #D7DEE9; }
+  .tool-btn svg { width: 100%; height: 100%; display: block; }
+  .drawer-bg { position: fixed; inset: 0; z-index: 20; background: rgba(30,42,74,.25); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .drawer-bg.open { opacity: 1; pointer-events: auto; }
+  .list-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 21; width: min(420px, calc(100 * var(--vw))); overflow-y: auto; border-radius: 24px 0 0 24px !important;
+    box-shadow: -10px 0 30px rgba(30,42,74,.15); transform: translateX(105%); transition: transform .3s cubic-bezier(.3,.8,.3,1); align-content: start; }
+  .list-panel.open { transform: none; }
+  .list-panel .rows { max-height: none !important; }
+  .panel-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .panel-top .btn { font-size: 16px; padding: 8px 16px; }
+
+  /* ---------- hjulet ---------- */
+  .wheel-side { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .wheel-wrap { width: min(100%, calc((100 * var(--vh) - 210px) * 230 / 240)); min-width: 260px; aspect-ratio: 230 / 240; position: relative; }
+  .wheel-wrap.empty #wheel { cursor: pointer; }
+  #wheel { width: 100%; height: 100%; display: block; cursor: pointer; overflow: visible; }
+  #wheel text { font-family: inherit; font-weight: bold; fill: #fff; stroke: rgba(30,42,74,.35); stroke-width: 1.4px; paint-order: stroke; }
+  #pointer { transform-origin: 0px -116px; transform-box: view-box; }
+  #pointer.tick { animation: flap .14s ease-out; }
+  @keyframes flap { 40% { transform: rotate(-16deg); } }
+  .empty-msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 20%; font-size: 22px; color: var(--muted); pointer-events: none; }
+  .wheel-wrap.empty .empty-msg { display: flex; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+
+  .history { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 660px; min-height: 34px; }
+  .history:empty::before { content: "Her kommer de som blir valgt."; color: var(--muted); font-size: 15px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 3px; border-radius: 999px; background: var(--surface); border: 2px solid var(--cc); font-size: 15px; font-weight: bold; }
+  .chip .no { width: 24px; height: 24px; border-radius: 50%; background: var(--cc); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+  .chip .pic { width: 24px; height: 24px; }
+  .chip.kept { opacity: .75; border-style: dashed; }
+  .chip.bare { padding-right: 3px; }
+  .res-name[hidden] { display: none; }
+
+  /* ---------- lista ---------- */
+  .list-panel { background: var(--surface); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+  .list-panel h2 { margin: 0; font-size: 22px; display: flex; justify-content: space-between; align-items: baseline; }
+  .list-panel h2 small { font-size: 14px; color: var(--muted); font-weight: normal; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets .btn { font-size: 14px; padding: 6px 12px; }
+  .rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: calc(52 * var(--vh)); overflow-y: auto; overflow-x: hidden; padding: 2px; }
+  .row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 6px 5px 5px; border: 2px solid var(--line); border-left: 8px solid var(--rc); border-radius: 12px; }
+  .row.out { opacity: .5; border-style: dashed; }
+  .row .pic-btn { width: 38px; height: 38px; flex: none; border-radius: 50%; border: 2px solid var(--line); background: var(--bg); padding: 2px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; line-height: 1; overflow: hidden; font-family: inherit; }
+  .row .pic-btn:hover { border-color: var(--ink); }
+  .row .pic-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  .row input[type=text] { flex: 1; min-width: 0; width: 0; font: inherit; font-size: 16px; font-weight: bold; padding: 6px 10px; border: 2px solid transparent; border-radius: 8px; color: var(--ink); background: none; text-transform: uppercase; }
+  .row input[type=text]:hover { border-color: var(--line); }
+  .row input[type=text]:focus { border-color: var(--ink); outline: none; background: #fff; }
+  .swatch { position: relative; width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--rc); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--line); cursor: pointer; }
+  .swatch { padding: 0; }
+  .swatch:hover, .swatch.open { box-shadow: 0 0 0 2px var(--ink); }
+  /* rask fargevelger: ett trykk på en farge, så er det gjort */
+  .color-pop { position: fixed; z-index: 30; display: none; grid-template-columns: repeat(6, 36px); gap: 8px; padding: 12px; background: #fff; border-radius: 16px; box-shadow: 0 10px 30px rgba(30,42,74,.2); }
+  .color-pop.open { display: grid; }
+  .color-pop button { width: 36px; height: 36px; border-radius: 50%; border: 3px solid #fff; background: var(--c); box-shadow: 0 0 0 2px transparent; cursor: pointer; padding: 0; }
+  .color-pop button:hover { transform: scale(1.12); }
+  .color-pop button.on { box-shadow: 0 0 0 3px var(--ink); }
+  .row .del, .row .back { flex: none; border: none; background: none; cursor: pointer; font: inherit; color: var(--muted); border-radius: 8px; }
+  .row .del { width: 30px; height: 30px; font-size: 18px; }
+  .row .del:hover { color: var(--action); background: var(--bg); }
+  .row .back { font-size: 13px; font-weight: bold; padding: 4px 8px; border: 2px solid var(--line); border-radius: 999px; color: var(--ink); }
+  .stepper { display: flex; align-items: center; flex: none; border-radius: 999px; background: var(--bg); }
+  .stepper button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; font: inherit; font-size: 20px; font-weight: bold; color: var(--ink); cursor: pointer; line-height: 1; }
+  .stepper button:hover:not(:disabled) { background: #fff; box-shadow: 0 0 0 2px var(--line); }
+  .stepper button:disabled { opacity: .3; cursor: default; }
+  .stepper b { min-width: 30px; text-align: center; font-size: 16px; }
+  .stepper b small { display: block; font-size: 10px; font-weight: normal; color: var(--muted); margin-top: -3px; }
+  .row .pic-btn.empty { font-size: 0; }
+  .row .pic-btn.empty::before { content: "+"; font-size: 20px; font-weight: bold; color: var(--muted); }
+  .add-line { display: flex; gap: 8px; }
+  .add-line .btn { flex: 1; font-size: 16px; }
+  .setting-box { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .setting-box .setting { justify-content: space-between; flex-wrap: wrap; }
+  .setting-box .seg button { white-space: nowrap; }
+
+  /* ---------- bildevelger ---------- */
+  .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; max-height: calc(50 * var(--vh)); overflow-y: auto; margin: 10px 0; }
+  .pick-grid button { height: 58px; padding: 4px; border: 2px solid transparent; border-radius: 12px; background: var(--bg); cursor: pointer; }
+  .pick-grid button:hover { border-color: var(--line); }
+  .pick-grid button.on { border-color: var(--ink); }
+
+  /* ---------- resultat over hele skjermen ---------- */
+  .result {
+    position: fixed; inset: 0; z-index: 40; display: none; flex-direction: column; align-items: center; justify-content: center; gap: calc(2 * var(--vh));
+    background: var(--rc); color: #fff; padding: 20px;
+    clip-path: circle(var(--r, 0px) at var(--cx, 50%) var(--cy, 0%));
+    transition: clip-path .6s cubic-bezier(.6, 0, .3, 1);
+  }
+  .result.show { display: flex; }
+  .result.open { --r: 160vmax; }
+  .res-pic { width: min(calc(34 * var(--vh)), calc(60 * var(--vw))); height: min(calc(34 * var(--vh)), calc(60 * var(--vw))); display: none; }
+  .res-pic.has { display: block; animation: rvIn .5s .15s cubic-bezier(.3,1.5,.5,1) backwards; }
+  .res-pic img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 8px solid #fff; }
+  .res-name { font-size: min(calc(22 * var(--vh)), calc(15 * var(--vw))); font-weight: bold; line-height: 1; text-align: center; text-shadow: 0 6px 0 rgba(0,0,0,.15); animation: rvIn .5s .25s cubic-bezier(.3,1.5,.5,1) backwards; word-break: break-word; }
+  @keyframes rvIn { from { transform: scale(.3); opacity: 0; } }
+  .res-actions { margin-top: calc(2 * var(--vh)); }
+  .result .btn { background: rgba(255,255,255,.92); border-color: transparent; font-size: 19px; padding: 12px 24px; }
+  .result .btn:hover { background: #fff; border-color: transparent; }
+  .result .btn.main { background: #fff; font-size: 24px; padding: 14px 32px; box-shadow: 0 6px 0 rgba(0,0,0,.2); }
+  .res-hint { font-size: 15px; opacity: .9; }
+  canvas#confetti { z-index: 50; }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html" class="here">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="game">
+  <button class="tool-btn" id="toolBtn" title="Innstillinger: navn, farger og bilder" aria-label="Innstillinger" aria-expanded="false">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <g transform="rotate(45 50 50)">
+        <rect x="42" y="38" width="16" height="56" rx="8" fill="#5B6FE0"/><rect x="42" y="38" width="8" height="56" rx="4" fill="#7D8FF0"/>
+        <path d="M30 8 Q22 26 30 38 Q40 48 50 48 Q60 48 70 38 Q78 26 70 8 L62 14 L62 28 L50 34 L38 28 L38 14Z" fill="#9AA6BC"/>
+        <path d="M30 8 Q22 26 30 38 Q40 48 50 48 L50 34 L38 28 L38 14Z" fill="#B8C2D3"/>
+      </g>
+    </svg>
+  </button>
+  <div class="wheel-side">
+    <div class="wheel-wrap" id="wheelWrap">
+      <svg id="wheel" viewBox="-115 -128 230 240" role="button" aria-label="Snurr hjulet">
+        <defs><filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#1E2A4A" flood-opacity=".25"/></filter></defs>
+        <circle cx="0" cy="0" r="106" fill="#3A3E54" filter="url(#shadow)"/>
+        <g id="wheelG"></g>
+        <circle cx="0" cy="0" r="18" fill="#D7DEE9"/><circle cx="-1.5" cy="-1.5" r="16" fill="#fff"/>
+        <g id="hub"></g>
+        <path id="pointer" d="M-11 -124 Q0 -130 11 -124 L2 -96 Q0 -92 -2 -96Z" fill="#F2565A"/>
+      </svg>
+      <div class="empty-msg" id="emptyMsg"></div>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="spinBtn">Snurr!</button>
+      <button class="btn" id="undoBtn" title="Angre siste trekning">Angre</button>
+    </div>
+    <div class="history" id="history"></div>
+  </div>
+
+  <div class="drawer-bg" id="drawerBg"></div>
+  <div class="list-panel" id="drawer" role="dialog" aria-label="Innstillinger for hjulet">
+    <div class="panel-top"><h2>På hjulet <small id="count"></small></h2><button class="btn primary" id="drawerClose">Ferdig</button></div>
+    <div class="presets">
+      <button class="btn" data-preset="kids">Barna</button>
+      <button class="btn" data-preset="colors">Farger</button>
+      <button class="btn" data-preset="animals">Dyr</button>
+      <button class="btn" data-preset="numbers">Tall 1–10</button>
+      <button class="btn" data-preset="clear">Tøm</button>
+    </div>
+    <div class="rows" id="rows"></div>
+    <div class="add-line"><button class="btn" id="addBtn">＋ Legg til</button></div>
+    <div class="setting-box">
+      <div class="setting">Når noen er valgt <div class="seg" id="modeSeg"><button data-m="remove">Ta av hjulet</button><button data-m="keep">La alle stå</button></div></div>
+      <div class="setting">Lyd <div class="seg" id="soundSeg"><button data-s="on">På</button><button data-s="off">Av</button></div></div>
+      <div class="actions" style="justify-content:flex-start"><button class="btn" id="resetBtn" style="font-size:15px">Sett alle tilbake på hjulet</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="dialog" id="picDlg"><div class="panel">
+  <div class="panel-head"><h2 id="picFor">Velg bilde</h2><button class="btn" id="picClose">Lukk</button></div>
+  <div class="pick-grid" id="picGrid"></div>
+  <div class="actions">
+    <label class="btn" for="picFile">Eget bilde</label><input type="file" id="picFile" accept="image/*" hidden>
+    <button class="btn" id="picNone">Uten bilde</button>
+  </div>
+</div></div>
+
+<div class="color-pop" id="colorPop" role="dialog" aria-label="Velg farge"></div>
+
+<div class="result" id="result">
+  <div class="res-pic" id="resPic"></div>
+  <div class="res-name" id="resName"></div>
+  <div class="actions res-actions">
+    <button class="btn" id="resRemove">Ta av hjulet</button>
+    <button class="btn" id="resKeep">La stå på hjulet</button>
+    <button class="btn" id="resRedo">↻ Snurr på nytt</button>
+  </div>
+  <div class="res-hint" id="resHint"></div>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<script src="kunst.js?v=12"></script>
+<script>
+const $ = id => document.getElementById(id);
+const PALETTE = ["#E8473F", "#2F6FDB", "#1F9E66", "#E8890C", "#8B5BD6", "#D9468F", "#0E8A9A", "#F2B02A"];
+const COLORS = ["#E8473F", "#2F6FDB", "#E8890C", "#1F9E66", "#8B5BD6", "#D9468F"];
+const MAX = 60;
+const PICS = [...ART.animals.map(a => a.key), "sol", "mane", "stjerne", "hjerte", "regnbue", "bil", "buss", "tog", "fly", "bat", "rakett", "traktor", "sykkel",
+  "ball", "krone", "kake", "eple", "banan", "jordbaer", "pizza", "is", "sopp", "tre", "hus", "drage", "panda", "blyant", "gitar", "tromme"].filter(k => ART.has(k));
+const COLOR_SET = [["RØD", "#E8473F"], ["BLÅ", "#2F6FDB"], ["GRØNN", "#1F9E66"], ["GUL", "#F2B02A"], ["ORANSJE", "#E8762A"], ["LILLA", "#8B5BD6"], ["ROSA", "#E86FA8"], ["BRUN", "#8A5A3B"]];
+const DEFAULT_NAMES = ["OLA", "KARI", "PER", "LIV", "NOA", "EMMA", "JONAS", "SARA", "ELI", "TOR", "MIA"];
+
+/* ---------- lagring ---------- */
+let state = { entries: [], mode: "remove", sound: "on", history: [] };
+try { Object.assign(state, JSON.parse(localStorage.getItem("wheel")) || {}); } catch (e) {}
+state.entries.forEach(e => { e.count = Math.max(1, e.count | 0); if (e.taken == null) e.taken = e.out ? e.count : 0; delete e.out; });
+if (!Array.isArray(state.layout)) state.layout = [];
+let nextId = Math.max(0, ...state.entries.map(e => e.id)) + 1;
+function save() {
+  try { localStorage.setItem("wheel", JSON.stringify(state)); }
+  catch (e) { alert("Det er ikke plass til flere bilder. Fjern noen egne bilder først."); }
+}
+const left = e => Math.max(0, e.count - e.taken);              // biter av denne raden som står på hjulet nå
+const total = () => state.entries.reduce((n, e) => n + e.count, 0);
+const byId = id => state.entries.find(e => e.id === id);
+// rekkefølgen på hjulet: like biter blir spredd tilfeldig rundt, og flytter seg ikke når andre endres
+function syncLayout(dropAt) {
+  let L = state.layout.filter(id => byId(id));
+  if (dropAt != null && dropAt >= 0 && dropAt < L.length) L.splice(dropAt, 1);
+  for (const e of state.entries) {
+    let have = L.filter(id => id === e.id).length;
+    while (have > left(e)) { const spots = L.map((id, i) => id === e.id ? i : -1).filter(i => i >= 0); L.splice(spots[cryptoInt(spots.length)], 1); have--; }
+    while (have < left(e)) { L = insertSpread(L, e.id); have++; }
+  }
+  state.layout = L;
+}
+// sett inn på et tilfeldig sted, helst ikke ved siden av en lik bit
+function insertSpread(L, id) {
+  const n = L.length, ok = [];
+  for (let i = 0; i <= n; i++) { const a = L[(i - 1 + n) % n], b = L[i % n]; if (!n || (a !== id && b !== id)) ok.push(i); }
+  const pool = ok.length ? ok : Array.from({ length: n + 1 }, (_, i) => i);
+  const at = pool[cryptoInt(pool.length)]; L.splice(at, 0, id); return L;
+}
+function shuffleLayout() {
+  const ids = state.layout.slice(), out = [];
+  while (ids.length) { const i = cryptoInt(ids.length); insertSpread(out, ids.splice(i, 1)[0]); }
+  state.layout = out;
+}
+const onWheel = () => state.layout.map(byId);
+
+/* ---------- små hjelpere ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function letterHTML(ch) { return ch === "I" ? '<span class="bar-i" role="img" aria-label="I"></span>' : esc(ch); }
+const nameHTML = n => [...n].map(letterHTML).join("");
+function picHTML(p) {
+  if (!p) return "";
+  return p.startsWith("data:") ? `<img src="${p}" alt="">` : ART.svg(p);
+}
+function cryptoInt(n) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
+function cryptoFloat() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 2 ** 32; }
+
+// barnas bilder fra Konkurranse, så samme barn får samme dyr overalt
+function kidPicture(name) {
+  let av = {};
+  try { av = JSON.parse(localStorage.getItem("compAvatars")) || {}; } catch (e) {}
+  const a = av[name.toLowerCase()];
+  if (a && (a.startsWith("data:") || ART.has(a))) return a;
+  if (a && ART.fromEmoji[a]) return ART.fromEmoji[a];
+  let h = 0; for (const c of name.toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return ART.animals[h % 30].key;
+}
+
+/* ---------- forhåndsvalg ---------- */
+function makeEntry(name, color, pic, count = 1) { return { id: nextId++, name, color, pic: pic || null, count, taken: 0 }; }
+function preset(kind) {
+  const live = state.entries.length;
+  if (kind === "clear") {
+    if (live && !confirm("Ta bort alle fra hjulet?")) return;
+    state.entries = [];
+  } else {
+    if (live && !confirm("Bytte ut det som står på hjulet nå?")) return;
+    if (kind === "kids") {
+      let names = DEFAULT_NAMES;
+      try { const n = JSON.parse(localStorage.getItem("letterDrawNames")); if (Array.isArray(n) && n.length) names = n; } catch (e) {}
+      state.entries = names.slice(0, MAX).map((n, i) => makeEntry(n.toUpperCase(), PALETTE[i % PALETTE.length], null));
+    }
+    if (kind === "colors") state.entries = COLOR_SET.map(([n, c]) => makeEntry(n, c, null));
+    if (kind === "animals") {
+      const pool = ART.animals.slice(); const pickd = [];
+      while (pickd.length < 8) pickd.push(pool.splice(cryptoInt(pool.length), 1)[0]);
+      state.entries = pickd.map((a, i) => makeEntry(a.name, PALETTE[i % PALETTE.length], a.key));
+    }
+    if (kind === "numbers") state.entries = Array.from({ length: 10 }, (_, i) => makeEntry(String(i + 1), PALETTE[i % PALETTE.length], null));
+  }
+  state.history = []; state.layout = []; syncLayout(); shuffleLayout();
+  save(); renderAll();
+}
+
+/* ---------- lista ---------- */
+function renderRows() {
+  const rows = $("rows");
+  rows.innerHTML = state.entries.map(e => `
+    <div class="row${left(e) ? "" : " out"}" style="--rc:${e.color}" data-id="${e.id}">
+      <button class="pic-btn${e.pic ? "" : " empty"}" data-act="pic" title="${e.pic ? "Bytt bilde" : "Legg til bilde (valgfritt)"}">${e.pic ? picHTML(e.pic) : "Bilde"}</button>
+      <input type="text" value="${esc(e.name)}" maxlength="18" aria-label="Navn" data-act="name">
+      <span class="stepper" title="Hvor mange av denne på hjulet">
+        <button data-act="minus" aria-label="Færre" ${e.count <= 1 ? "disabled" : ""}>−</button>
+        <b>${e.count}${e.taken && left(e) ? `<small>${left(e)} igjen</small>` : ""}</b>
+        <button data-act="plus" aria-label="Flere" ${total() >= MAX ? "disabled" : ""}>+</button>
+      </span>
+      <button class="swatch" data-act="color" title="Velg farge" aria-label="Velg farge"></button>
+      ${!left(e) ? `<button class="back" data-act="back" title="Sett tilbake på hjulet">Tilbake</button>` : ""}
+      <button class="del" data-act="del" title="Fjern" aria-label="Fjern">✕</button>
+    </div>`).join("");
+  const n = state.layout.length, all = total();
+  $("count").textContent = all ? (n === all ? `${n} på hjulet` : `${n} av ${all} på hjulet`) : "";
+  $("addBtn").disabled = all >= MAX;
+}
+const entryOf = el => state.entries.find(e => e.id === +el.closest(".row").dataset.id);
+$("rows").addEventListener("input", ev => {
+  const t = ev.target, e = entryOf(t);
+  if (t.dataset.act === "name") { e.name = t.value.toUpperCase(); drawWheel(); save(); }
+});
+$("rows").addEventListener("change", ev => { if (ev.target.dataset.act === "name") renderHistory(); });
+$("rows").addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.dataset.act === "name") { ev.preventDefault(); addRow(); } });
+$("rows").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const e = entryOf(b);
+  if (b.dataset.act === "del") { state.entries = state.entries.filter(x => x !== e); syncLayout(); save(); renderAll(); }
+  if (b.dataset.act === "back") { e.taken = 0; syncLayout(); save(); renderAll(); }
+  if (b.dataset.act === "plus" && total() < MAX) { e.count++; syncLayout(); save(); renderAll(); }
+  if (b.dataset.act === "minus" && e.count > 1) { e.count--; e.taken = Math.min(e.taken, e.count); syncLayout(); save(); renderAll(); }
+  if (b.dataset.act === "pic") openPicker(e);
+  if (b.dataset.act === "color") openColors(e, b);
+});
+function addRow() {
+  if (state.entries.length >= MAX) return;
+  const used = state.entries.map(e => e.color);
+  const color = PALETTE.find(c => !used.includes(c)) || PALETTE[state.entries.length % PALETTE.length];
+  state.entries.push(makeEntry("", color, null));
+  syncLayout(); save(); renderAll();
+  const inputs = $("rows").querySelectorAll("input[type=text]");
+  inputs[inputs.length - 1].focus();
+}
+$("addBtn").onclick = addRow;
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => preset(b.dataset.preset));
+
+/* ---------- rask fargevelger ---------- */
+const QUICK = ["#E8473F", "#F2765A", "#E8890C", "#F2B02A", "#8BC34A", "#1F9E66", "#0E8A9A", "#2F6FDB", "#5B6FE0", "#8B5BD6", "#D9468F", "#E86FA8",
+  "#8A5A3B", "#B97A4A", "#7D8EAA", "#4A4E5E", "#2B2E3B", "#F1C9A5"];
+let colorFor = null;
+function openColors(e, btn) {
+  const pop = $("colorPop");
+  if (colorFor === e) return closeColors();
+  colorFor = e;
+  document.querySelectorAll(".swatch.open").forEach(x => x.classList.remove("open")); btn.classList.add("open");
+  pop.innerHTML = QUICK.map(c => `<button style="--c:${c}" data-c="${c}" class="${c.toLowerCase() === e.color.toLowerCase() ? "on" : ""}" aria-label="Farge ${c}"></button>`).join("");
+  pop.classList.add("open");
+  const Z = ZM(), r = btn.getBoundingClientRect(), w = pop.offsetWidth * Z, h = pop.offsetHeight * Z;
+  pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) / Z + "px";
+  pop.style.top = (r.bottom + 8 + h > innerHeight ? r.top - h - 8 : r.bottom + 8) / Z + "px";
+}
+function closeColors() { colorFor = null; $("colorPop").classList.remove("open"); document.querySelectorAll(".swatch.open").forEach(x => x.classList.remove("open")); }
+$("colorPop").onclick = ev => {
+  const b = ev.target.closest("button"); if (!b || !colorFor) return;
+  colorFor.color = b.dataset.c; closeColors(); save(); renderRows(); drawWheel(); renderHistory();
+};
+document.addEventListener("pointerdown", ev => { if (colorFor && !ev.target.closest("#colorPop, .swatch")) closeColors(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && colorFor) { ev.stopPropagation(); closeColors(); } }, true);
+$("rows").addEventListener("scroll", closeColors);
+
+/* ---------- bildevelger ---------- */
+let picking = null;
+$("picGrid").innerHTML = PICS.map(k => `<button data-k="${k}" title="${k}">${ART.svg(k)}</button>`).join("");
+$("picGrid").onclick = ev => { const b = ev.target.closest("button"); if (b) setPic(b.dataset.k); };
+function openPicker(e) {
+  picking = e;
+  $("picFor").textContent = e.name ? `Bilde til ${e.name}` : "Velg bilde";
+  $("picGrid").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === e.pic));
+  $("picDlg").classList.add("open");
+}
+function setPic(p) { if (picking) { picking.pic = p; save(); renderAll(); } $("picDlg").classList.remove("open"); }
+$("picNone").onclick = () => setPic(null);
+$("picClose").onclick = () => $("picDlg").classList.remove("open");
+$("picDlg").onclick = ev => { if (ev.target === $("picDlg")) $("picDlg").classList.remove("open"); };
+$("picFile").onchange = () => {
+  const f = $("picFile").files[0]; $("picFile").value = "";
+  if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    const S = 200, c = document.createElement("canvas"); c.width = c.height = S;
+    const side = Math.min(img.width, img.height);
+    c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, S, S);
+    URL.revokeObjectURL(url);
+    setPic(c.toDataURL("image/jpeg", 0.8));
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); alert("Klarte ikke å lese bildet. Prøv et annet."); };
+  img.src = url;
+};
+
+/* ---------- hjulet ---------- */
+const R = 100;
+let angle = 0, spinning = false;
+const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [(Math.cos(a) * r).toFixed(2), (Math.sin(a) * r).toFixed(2)]; };
+// I skrives som en rett strek også på hjulet
+const wheelText = n => esc(n).replace(/I/g, "l");
+function drawWheel() {
+  const list = onWheel(), n = list.length, g = $("wheelG");
+  $("wheelWrap").classList.toggle("empty", !n);
+  $("emptyMsg").textContent = total() ? "Alle er trukket! Sett dem tilbake på hjulet." : "Trykk på skiftenøkkelen oppe til høyre for å legge til navn, farger eller bilder.";
+  $("spinBtn").disabled = !n;
+  if (!n) { g.innerHTML = `<circle r="${R}" fill="#EEF2F8"/>`; return; }
+  const s = 360 / n;
+  let h = "";
+  list.forEach((e, i) => {
+    const a0 = i * s, a1 = (i + 1) * s, mid = a0 + s / 2;
+    if (n === 1) h += `<circle r="${R}" fill="${e.color}"/>`;
+    else {
+      const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R);
+      h += `<path d="M0 0 L${x0} ${y0} A${R} ${R} 0 ${s > 180 ? 1 : 0} 1 ${x1} ${y1}Z" fill="${e.color}" stroke="#fff" stroke-opacity=".55" stroke-width="1.4" stroke-linejoin="round"/>`;
+    }
+    // innhold: x-aksen peker utover langs midten av feltet
+    const width = n === 1 ? 140 : 2 * Math.sin(Math.min(s, 120) / 2 * Math.PI / 180);
+    const hasPic = !!e.pic;
+    const picSize = Math.max(9, Math.min(34, (n === 1 ? 60 : width * 78)));
+    const picX = R - picSize / 2 - 7;
+    const txtEnd = hasPic ? picX - picSize / 2 - 3 : R - 9, txtStart = 22;
+    const label = e.name || "";
+    const maxByLen = label.length ? (txtEnd - txtStart) / (label.length * 0.68) : 99;
+    const maxByWidth = n === 1 ? 30 : width * ((txtStart + txtEnd) / 2) * 0.62;
+    const fs = Math.max(4.5, Math.min(17, maxByLen, maxByWidth));
+    h += `<g transform="rotate(${(mid - 90).toFixed(2)})">`;
+    // navn på venstre halvdel snus, så de aldri står på hodet
+    const tx = ((txtStart + txtEnd) / 2).toFixed(1), flip = n > 1 && mid > 180 ? ` transform="rotate(180 ${tx} 0)"` : "";
+    if (label) h += `<text x="${tx}" y="0" font-size="${fs.toFixed(1)}" text-anchor="middle" dominant-baseline="central"${flip}>${wheelText(label)}</text>`;
+    if (hasPic) {
+      const x = picX - picSize / 2, y = -picSize / 2;
+      if (e.pic.startsWith("data:")) {
+        h += `<clipPath id="cp${i}"><circle cx="${picX}" cy="0" r="${picSize / 2}"/></clipPath>
+          <circle cx="${picX}" cy="0" r="${picSize / 2 + 1.5}" fill="#fff"/>
+          <image href="${e.pic}" x="${x}" y="${y}" width="${picSize}" height="${picSize}" clip-path="url(#cp${i})" transform="rotate(90 ${picX} 0)" preserveAspectRatio="xMidYMid slice"/>`;
+      } else {
+        h += `<g transform="rotate(90 ${picX} 0)">` + ART.svg(e.pic).replace("<svg ", `<svg x="${x}" y="${y}" width="${picSize}" height="${picSize}" `) + `</g>`;
+      }
+    }
+    h += `</g>`;
+  });
+  // knotter langs kanten, de som får pila til å tikke
+  if (n > 1) list.forEach((_, i) => { const [x, y] = pt(i * s, R - 3); h += `<circle cx="${x}" cy="${y}" r="2.8" fill="#fff"/>`; });
+  h += `<circle r="${R}" fill="none" stroke="#000" stroke-opacity=".12" stroke-width="7"/>`;
+  g.innerHTML = h;
+  g.setAttribute("transform", `rotate(${angle})`);
+}
+$("hub").innerHTML = ART.svg("stjerne").replace("<svg ", `<svg x="-12" y="-12" width="24" height="24" `);
+
+/* ---------- lyd ---------- */
+let ac = null;
+function tick() {
+  if (state.sound !== "on") return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = "triangle"; o.frequency.value = 1300 + Math.random() * 200;
+    g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .05);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .06);
+  } catch (e) {}
+}
+function say(text) {
+  if (state.sound !== "on" || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.toLowerCase()); u.lang = "nb-NO";
+  const nb = speechSynthesis.getVoices().find(x => /^(nb|no|nn)\b/i.test(x.lang)); if (nb) u.voice = nb;
+  speechSynthesis.speak(u);
+}
+
+/* ---------- snurr ---------- */
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const underPointer = (a, n) => Math.floor((((-a) % 360 + 360) % 360) / (360 / n)) % n;
+function spin() {
+  if (spinning) return;
+  hideResult(true);
+  const list = onWheel(), n = list.length;
+  if (!n) return;
+  spinning = true;
+  $("spinBtn").disabled = true;
+  // vinneren trekkes rettferdig først, så snurrer hjulet dit
+  const idx = cryptoInt(n), s = 360 / n;
+  const into = (n === 1 ? 0.5 : 0.12 + cryptoFloat() * 0.76) * s;
+  const want = idx * s + into;                       // hvor på hjulet pila skal stå
+  const start = angle;
+  const base = ((-want - start) % 360 + 360) % 360;
+  const end = start + 360 * (5 + cryptoInt(3)) + base;
+  const dur = REDUCE ? 300 : 5200 + cryptoInt(1400);
+  const t0 = performance.now();
+  let last = underPointer(start, n);
+  const g = $("wheelG"), p = $("pointer");
+  function frame(now) {
+    const t = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - t, 4);                // fort først, så sakte ned
+    angle = start + (end - start) * e;
+    g.setAttribute("transform", `rotate(${angle})`);
+    const cur = underPointer(angle, n);
+    if (cur !== last) { last = cur; tick(); p.classList.remove("tick"); void p.getBBox(); p.classList.add("tick"); }
+    if (t < 1) requestAnimationFrame(frame);
+    else { angle = end % 360; g.setAttribute("transform", `rotate(${angle})`); spinning = false; chosen(list[idx], idx); }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- resultat ---------- */
+let current = null;
+function chosen(e, slot) {
+  current = { id: e.id, name: e.name, color: e.color, pic: e.pic, removed: false, slot };
+  state.history.push(current);
+  save(); renderHistory();
+  const r = $("result");
+  r.style.setProperty("--rc", e.color);
+  const wb = $("wheel").getBoundingClientRect();
+  r.style.setProperty("--cx", wb.left + wb.width / 2 + "px");
+  r.style.setProperty("--cy", wb.top + wb.height * 5 / 240 + "px"); // fargen vokser ut fra pila
+  $("resPic").innerHTML = picHTML(e.pic); $("resPic").classList.toggle("has", !!e.pic);
+  $("resName").innerHTML = e.name ? nameHTML(e.name) : ""; $("resName").hidden = !e.name;
+  const remove = state.mode === "remove";
+  $("resRemove").classList.toggle("main", remove);
+  $("resKeep").classList.toggle("main", !remove);
+  $("resHint").textContent = remove ? "Trykk «Ta av hjulet» eller mellomrom for neste." : "Trykk «La stå på hjulet» eller mellomrom for neste.";
+  r.classList.add("show"); void r.offsetWidth; r.classList.add("open");
+  say(e.name);
+  confetti(180);
+  $("spinBtn").disabled = false;
+}
+function hideResult(quick) {
+  const r = $("result");
+  if (!r.classList.contains("show")) return;
+  r.classList.remove("open");
+  if (quick) r.classList.remove("show"); else setTimeout(() => r.classList.remove("show"), 450);
+}
+function closeResult(remove) {
+  if (current) {
+    const e = byId(current.id);
+    current.removed = !!(remove && e && left(e));
+    if (current.removed) { e.taken++; syncLayout(state.layout[current.slot] === e.id ? current.slot : null); }
+    delete current.slot; current = null;
+    save(); renderAll();
+  }
+  hideResult();
+}
+$("resRemove").onclick = () => closeResult(true);
+$("resKeep").onclick = () => closeResult(false);
+// Snurr på nytt: denne trekningen teller ikke, og hjulet snurrer igjen
+$("resRedo").onclick = () => { undoLast(); hideResult(true); spin(); };
+
+/* ---------- angre og historikk ---------- */
+function undoLast() {
+  const h = state.history.pop();
+  if (!h) return;
+  if (h === current) current = null;
+  const e = byId(h.id);
+  if (e && h.removed) { e.taken = Math.max(0, e.taken - 1); syncLayout(); }
+  save(); renderAll();
+}
+$("undoBtn").onclick = () => { if (!spinning) { hideResult(true); undoLast(); } };
+$("resetBtn").onclick = () => { state.entries.forEach(e => e.taken = 0); state.history = []; syncLayout(); shuffleLayout(); save(); renderAll(); };
+function renderHistory() {
+  $("history").innerHTML = state.history.map((h, i) =>
+    `<span class="chip${h.removed ? "" : " kept"}${h.name || h.pic ? "" : " bare"}" style="--cc:${h.color}" title="${h.removed ? "Tatt av hjulet" : "Står fortsatt på hjulet"}">` +
+    `<span class="no">${i + 1}</span>${h.pic ? `<span class="pic">${picHTML(h.pic)}</span>` : ""}${nameHTML(h.name || "")}</span>`).join("");
+  $("undoBtn").disabled = !state.history.length;
+}
+
+/* ---------- innstillinger ---------- */
+function renderSettings() {
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.m === state.mode));
+  document.querySelectorAll("#soundSeg button").forEach(b => b.classList.toggle("on", b.dataset.s === state.sound));
+}
+$("modeSeg").onclick = ev => { const b = ev.target.closest("button"); if (b) { state.mode = b.dataset.m; save(); renderSettings(); } };
+$("soundSeg").onclick = ev => { const b = ev.target.closest("button"); if (b) { state.sound = b.dataset.s; save(); renderSettings(); } };
+
+/* ---------- innstillinger bak skiftenøkkelen ---------- */
+const drawerOpen = () => $("drawer").classList.contains("open");
+function openDrawer() { closeColors(); $("drawer").classList.add("open"); $("drawerBg").classList.add("open"); $("toolBtn").setAttribute("aria-expanded", "true"); }
+function closeDrawer() { closeColors(); $("drawer").classList.remove("open"); $("drawerBg").classList.remove("open"); $("toolBtn").setAttribute("aria-expanded", "false"); $("toolBtn").focus({ preventScroll: true }); }
+$("toolBtn").onclick = () => drawerOpen() ? closeDrawer() : openDrawer();
+$("drawerClose").onclick = closeDrawer;
+$("drawerBg").onclick = closeDrawer;
+$("drawer").addEventListener("scroll", closeColors);
+
+function renderAll() { renderRows(); drawWheel(); renderHistory(); renderSettings(); }
+
+$("spinBtn").onclick = spin;
+$("wheel").onclick = () => onWheel().length || spinning ? spin() : (total() ? null : openDrawer());
+document.addEventListener("keydown", ev => {
+  if ($("picDlg").classList.contains("open")) return;
+  if (drawerOpen()) { if (ev.key === "Escape" && !colorFor) closeDrawer(); return; }
+  if (ev.target.closest("input, textarea")) return;
+  if (ev.code === "Space" || ev.code === "Enter") {
+    ev.preventDefault();
+    if ($("result").classList.contains("show")) closeResult(state.mode === "remove");
+    else spin();
+  }
+  if (ev.key === "Escape" && $("result").classList.contains("show")) closeResult(state.mode === "remove");
+});
+
+/* ---------- konfetti ---------- */
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n) {
+  if (REDUCE) return;
+  cv.width = innerWidth; cv.height = innerHeight;
+  for (let i = 0; i < n; i++) bits.push({ x: innerWidth / 2 + (Math.random() - .5) * 240, y: innerHeight * .4,
+    vx: (Math.random() - .5) * 18, vy: -Math.random() * 18 - 4, r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 });
+  if (!raf) raf = requestAnimationFrame(tickC);
+}
+function tickC() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => { p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); cx.restore(); });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tickC) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+// første gang: barna står klare på hjulet
+if (!state.entries.length && !localStorage.getItem("wheel")) {
+  let names = DEFAULT_NAMES;
+  try { const n = JSON.parse(localStorage.getItem("letterDrawNames")); if (Array.isArray(n) && n.length) names = n; } catch (e) {}
+  state.entries = names.slice(0, MAX).map((n, i) => makeEntry(n.toUpperCase(), PALETTE[i % PALETTE.length], null));
+  save();
+}
+syncLayout();
+save();
+renderAll();
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

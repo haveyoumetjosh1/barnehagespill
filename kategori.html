@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorter og finn</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
+  .stage-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 6px 14px 24px; }
+  .prompt { text-align: center; }
+  .prompt small { display: block; color: var(--muted); font-size: 15px; }
+  .prompt b { font-size: clamp(22px, calc(3 * var(--vw)), 34px); color: var(--ink); }
+  .hide { display: none !important; }
+  @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+  /* sortering */
+  .pile { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 1100px; min-height: 60px; }
+  .item { --s: min(calc(12 * var(--vh)), calc(11 * var(--vw)), 116px); width: var(--s); background: var(--surface); border: none; border-radius: 18px; padding: 6px 6px 4px; cursor: grab;
+    box-shadow: 0 5px 0 #D7DEE9; font: inherit; font-size: 13px; font-weight: bold; color: var(--ink); touch-action: none; user-select: none; }
+  .item .art { width: 100%; height: auto; display: block; pointer-events: none; }
+  .item.sel { box-shadow: 0 0 0 5px #FFC93C, 0 5px 0 #D7DEE9; transform: translateY(-4px); }
+  .item.wrong { animation: shake .45s; }
+  .item.drag { position: fixed; z-index: 40; cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(30,42,74,.3)); pointer-events: none; }
+  .item.ghost { opacity: .25; }
+  .baskets { display: flex; gap: clamp(10px, calc(2 * var(--vw)), 26px); justify-content: center; flex-wrap: wrap; }
+  .basket { --b: min(calc(22 * var(--vh)), calc(21 * var(--vw)), 230px); width: var(--b); background: var(--surface); border-radius: 22px; padding: 8px; text-align: center; cursor: pointer;
+    border: 4px solid transparent; font-weight: bold; font-size: 19px; transition: transform .15s; }
+  .basket.over { transform: scale(1.05); border-color: #FFC93C; }
+  .basket .art.kurvart { width: 100%; height: auto; display: block; }
+  .basket .in { min-height: calc(var(--b) * .3); display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 2px; margin-bottom: -18%; position: relative; z-index: 1; }
+  .basket .in .art { width: calc(var(--b) * .27); height: auto; }
+  .basket .bhead { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .basket .bhead .art { width: 34px; height: 34px; }
+  .basket .bhead i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
+  /* hva passer ikke */
+  .odd { display: grid; gap: clamp(10px, calc(2 * var(--vw)), 22px); justify-content: center; }
+  .ocard { width: var(--cw); background: var(--surface); border: none; border-radius: 22px; padding: 8px; cursor: pointer; box-shadow: 0 6px 0 #D7DEE9; font: inherit; font-weight: bold; font-size: 16px; color: var(--ink); transition: transform .15s; }
+  .ocard:hover { transform: translateY(-4px); }
+  .ocard .art { width: 100%; height: auto; display: block; }
+  .ocard.wrong { animation: shake .45s; opacity: .35; }
+  .ocard.right { box-shadow: 0 0 0 6px #1F9E66, 0 6px 0 #D7DEE9; }
+  .why { font-size: clamp(20px, calc(2.6 * var(--vw)), 28px); font-weight: bold; color: #1F9E66; min-height: 1.3em; text-align: center; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .big-btn { font-size: 22px; padding: 14px 28px; }
+  .score { color: var(--muted); font-size: 17px; } .score b { color: var(--ink); }
+  /* utskrift */
+  #printArea { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body { background: #fff !important; height: auto !important; display: block !important; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    .psheet { height: 276mm; display: flex; flex-direction: column; gap: 4mm; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #1E2A4A; }
+    .psheet:last-child { break-after: auto; page-break-after: auto; }
+    .ptop { display: flex; justify-content: space-between; align-items: baseline; font-size: 18pt; font-weight: bold; }
+    .ptop span { font-size: 12pt; font-weight: normal; } .ptop span i { display: inline-block; width: 55mm; border-bottom: 1.5px solid #1E2A4A; }
+    .pbaskets { flex: 1; display: flex; gap: 4mm; }
+    .pbasket { flex: 1; border: 2px solid #D7DEE9; border-radius: 5mm; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 3mm; font-size: 16pt; font-weight: bold; }
+    .pbasket .art { width: 100%; max-width: 60mm; height: auto; }
+    .pcut { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; border-top: 2px dashed #9AA4B4; padding-top: 3mm; }
+    .pcut div { border: 1.5px dashed #B8C0CE; display: flex; align-items: center; justify-content: center; height: 30mm; }
+    .pcut .art { width: 26mm; height: 26mm; }
+    .prows { flex: 1; display: grid; grid-template-rows: repeat(6, 1fr); gap: 3mm; }
+    .prow { border: 2px solid #D7DEE9; border-radius: 4mm; display: flex; align-items: center; justify-content: space-around; padding: 1mm 3mm; }
+    .prow .art { width: 32mm; height: 32mm; }
+  }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html" id="navSort">Sorter</a>
+  <a href="kategori.html?mode=passer" id="navOdd">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="toolbar">
+  <div class="setting">Nivå
+    <div class="seg" id="levels"><button data-level="0">Lett</button><button data-level="1">Middels</button><button data-level="2">Vanskelig</button></div>
+  </div>
+  <div class="setting">Spill
+    <div class="seg" id="modes"><button data-mode="sorter">Sorter</button><button data-mode="passer">Hva passer ikke?</button></div>
+  </div>
+  <div class="setting">Tema
+    <div class="seg" id="sets"></div>
+  </div>
+  <button class="btn" id="printBtn">Skriv ut</button>
+</div>
+
+<div class="stage-wrap">
+  <div class="prompt"><small>Les for barna:</small><b id="say"></b></div>
+  <div id="sortView">
+    <div class="pile" id="pile"></div>
+    <div style="height:18px"></div>
+    <div class="baskets" id="baskets"></div>
+  </div>
+  <div id="oddView" class="hide">
+    <div class="odd" id="odd"></div>
+    <div class="why" id="why"></div>
+  </div>
+  <div class="bar">
+    <button class="btn primary big-btn" id="nextBtn">Ny runde</button>
+    <span class="score">Riktige: <b id="score">0</b></span>
+  </div>
+</div>
+
+<div class="dialog" id="printDlg"><div class="panel">
+  <div class="panel-head"><h2>Skriv ut</h2><button class="btn" id="printClose">Lukk</button></div>
+  <p>Arkene bruker temaet og nivået du har valgt her.</p>
+  <div style="display:grid;gap:10px">
+    <button class="btn" id="printSort">Sorteringsark: klipp ut og lim i riktig kurv (2 ark)</button>
+    <button class="btn" id="printOdd">Hva passer ikke? Sett kryss over den som ikke passer (2 ark)</button>
+  </div>
+</div></div>
+<div id="printArea"></div>
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+
+<script src="kunst.js?v=12"></script>
+<script src="kategori-data.js?v=1"></script>
+<script>
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
+const $ = id => document.getElementById(id);
+const NICE = ["Riktig!", "Supert!", "Kjempebra!", "Så flink!", "Ja!"];
+const SET_SHORT = { hverdag: "Dyr, mat, klær", hjemme: "Kropp og hjemme", ute: "Natur og vær", former: "Farger og former" };
+let level = +(localStorage.getItem("katLevel") || 0);
+let mode = new URLSearchParams(location.search).get("mode") === "passer" ? "passer" : (localStorage.getItem("katMode") || "sorter");
+let setId = localStorage.getItem("katSet") || "hverdag";
+let score = 0, busy = false, task = null, roundTimer = null;
+
+$("sets").innerHTML = KAT.SETT.map(s => `<button data-set="${s.id}">${SET_SHORT[s.id]}</button>`).join("");
+function mark() {
+  document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === level));
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  document.querySelectorAll("#sets button").forEach(b => b.classList.toggle("on", b.dataset.set === setId));
+  $("navSort").classList.toggle("here", mode === "sorter"); $("navOdd").classList.toggle("here", mode === "passer");
+}
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => { level = +b.dataset.level; localStorage.setItem("katLevel", level); newRound(); });
+document.querySelectorAll("#modes button").forEach(b => b.onclick = () => { mode = b.dataset.mode; localStorage.setItem("katMode", mode); newRound(); });
+document.querySelectorAll("#sets button").forEach(b => b.onclick = () => { setId = b.dataset.set; localStorage.setItem("katSet", setId); newRound(); });
+
+function newRound() {
+  clearTimeout(roundTimer); roundTimer = null; busy = false; mark();
+  $("sortView").classList.toggle("hide", mode !== "sorter");
+  $("oddView").classList.toggle("hide", mode !== "passer");
+  if (mode === "sorter") roundSort(); else roundOdd();
+}
+
+/* ---------- Sorter ---------- */
+let sel = null;
+const basketHead = c => c.form ? `<div class="bhead">${ART.form(c.form, "bla")}${c.navn}</div>` : `<div class="bhead"><i style="background:${c.farge}"></i>${c.navn}</div>`;
+function roundSort() {
+  task = KAT.sortTask(setId, level); sel = null;
+  $("say").textContent = "Legg tingene i riktig kurv: " + task.cats.map(c => c.navn.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " og $1") + ".";
+  $("pile").innerHTML = task.items.map((it, i) => `<button class="item" data-i="${i}">${KAT.art(it.k)}${KAT.navn(it.k)}</button>`).join("");
+  $("baskets").innerHTML = task.cats.map(c => `<div class="basket" data-c="${c.id}"><div class="in"></div>${ART.kurv(c.farge, "kurvart")}${basketHead(c)}</div>`).join("");
+  // bunken beholder høyden sin, så kurvene ikke hopper opp når tingene blir færre
+  $("pile").style.minHeight = ""; $("pile").style.minHeight = $("pile").offsetHeight + "px";
+  document.querySelectorAll("#pile .item").forEach(setupItem);
+  document.querySelectorAll("#baskets .basket").forEach(b => b.onclick = () => { if (sel) drop(sel, b); });
+}
+function drop(itemEl, basket) {
+  if (busy) return;
+  const it = task.items[+itemEl.dataset.i];
+  itemEl.classList.remove("sel"); sel = null;
+  if (it.cat === basket.dataset.c) {
+    basket.querySelector(".in").insertAdjacentHTML("beforeend", KAT.art(it.k));
+    itemEl.remove();
+    if (!$("pile").children.length) win(basket);
+  } else {
+    itemEl.classList.remove("wrong"); void itemEl.offsetWidth; itemEl.classList.add("wrong");
+  }
+}
+// dra med finger/mus, eller trykk på tingen og så på kurven
+function setupItem(el) {
+  let st = null;
+  el.addEventListener("pointerdown", ev => {
+    if (busy) return;
+    const r = el.getBoundingClientRect();
+    st = { x: ev.clientX, y: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, w: r.width, clone: null };
+    el.setPointerCapture(ev.pointerId);
+  });
+  el.addEventListener("pointermove", ev => {
+    if (!st) return;
+    if (!st.clone && Math.hypot(ev.clientX - st.x, ev.clientY - st.y) > 8) {
+      st.clone = el.cloneNode(true); st.clone.classList.add("drag"); st.clone.classList.remove("sel"); st.clone.style.width = st.w / ZM() + "px";
+      document.body.appendChild(st.clone); el.classList.add("ghost");
+    }
+    if (st.clone) {
+      st.clone.style.left = (ev.clientX - st.dx) / ZM() + "px"; st.clone.style.top = (ev.clientY - st.dy) / ZM() + "px";
+      const b = basketAt(ev.clientX, ev.clientY);
+      document.querySelectorAll(".basket").forEach(x => x.classList.toggle("over", x === b));
+    }
+  });
+  el.addEventListener("pointerup", ev => {
+    if (!st) return;
+    const s = st; st = null;
+    if (s.clone) {
+      s.clone.remove(); el.classList.remove("ghost");
+      document.querySelectorAll(".basket").forEach(x => x.classList.remove("over"));
+      const b = basketAt(ev.clientX, ev.clientY);
+      if (b) drop(el, b);
+    } else {
+      const was = sel === el;
+      document.querySelectorAll(".item.sel").forEach(x => x.classList.remove("sel"));
+      sel = was ? null : el; if (sel) el.classList.add("sel");
+    }
+  });
+}
+const basketAt = (x, y) => [...document.querySelectorAll(".basket")].find(b => { const r = b.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+
+/* ---------- Hva passer ikke? ---------- */
+function roundOdd() {
+  task = KAT.oddTask(level, setId, task && task.id);
+  $("say").textContent = task.say; $("why").textContent = "";
+  const n = task.items.length, cols = n <= 4 ? n : n === 5 ? 5 : 3;
+  $("odd").style.gridTemplateColumns = `repeat(${cols}, auto)`;
+  $("odd").style.setProperty("--cw", n <= 4 ? "min(calc(34 * var(--vh)), calc(21 * var(--vw)), 250px)" : n === 5 ? "min(calc(30 * var(--vh)), calc(17 * var(--vw)), 220px)" : "min(calc(25 * var(--vh)), calc(24 * var(--vw)), 210px)");
+  $("odd").innerHTML = task.items.map(k => `<button class="ocard" data-k="${k}">${KAT.art(k)}${KAT.navn(k)}</button>`).join("");
+  $("odd").querySelectorAll(".ocard").forEach(b => b.onclick = () => {
+    if (busy || b.classList.contains("wrong")) return;
+    if (b.dataset.k === task.odd) { b.classList.add("right"); $("why").textContent = task.why; win(b, 3600); }
+    else { b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong"); }
+  });
+}
+
+function win(from, wait = 2600) {
+  busy = true; score++; $("score").textContent = score;
+  confetti(140, from); showBanner(KAT.pick(NICE));
+  roundTimer = setTimeout(newRound, wait);
+}
+$("nextBtn").onclick = newRound;
+
+/* ---------- utskrift ---------- */
+const sheetTop = t => `<div class="ptop">${t}<span>Navn: <i></i></span></div>`;
+function sortSheet() {
+  const t = KAT.sortTask(setId, Math.max(level, 1)), cats = t.cats.slice(0, 3);
+  const items = KAT.shuffle(t.items.filter(i => cats.some(c => c.id === i.cat)).concat(
+    cats.flatMap(c => KAT.shuffle(c.ting.filter(k => !t.items.some(i => i.k === k))).slice(0, 1).map(k => ({ k, cat: c.id }))))).slice(0, 12);
+  return `<section class="psheet">${sheetTop("Klipp ut og lim i riktig kurv")}
+    <div class="pbaskets">${cats.map(c => `<div class="pbasket">${c.form ? ART.form(c.form, "bla") : ""}${ART.kurv(c.farge)}${c.navn}</div>`).join("")}</div>
+    <div class="pcut">${items.map(i => `<div>${KAT.art(i.k)}</div>`).join("")}</div></section>`;
+}
+function oddSheet() {
+  let last = ""; const rows = [];
+  for (let i = 0; i < 6; i++) { const t = KAT.oddTask(level, setId, last); last = t.id; rows.push(t.items.slice(0, 4).includes(t.odd) ? t.items.slice(0, 4) : [...t.items.slice(0, 3), t.odd].sort(() => Math.random() - .5)); }
+  return `<section class="psheet">${sheetTop("Sett kryss over den som ikke passer")}<div class="prows">${rows.map(r => `<div class="prow">${r.map(k => KAT.art(k)).join("")}</div>`).join("")}</div></section>`;
+}
+function doPrint(fn) {
+  $("printDlg").classList.remove("open");
+  $("printArea").innerHTML = fn() + fn();
+  setTimeout(() => window.print(), 60);
+}
+$("printBtn").onclick = () => $("printDlg").classList.add("open");
+$("printClose").onclick = () => $("printDlg").classList.remove("open");
+$("printSort").onclick = () => doPrint(sortSheet);
+$("printOdd").onclick = () => doPrint(oddSheet);
+addEventListener("afterprint", () => { $("printArea").innerHTML = ""; });
+
+/* ---------- banner og konfetti ---------- */
+let bannerTimer;
+function showBanner(text, ms = 1500) { const b = $("banner"); b.textContent = text; b.classList.add("show"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("show"), ms); }
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const b = from ? from.getBoundingClientRect() : null;
+  const ox = b ? b.left + b.width / 2 : innerWidth / 2, oy = b ? b.top + b.height / 2 : innerHeight * .45;
+  for (let i = 0; i < n; i++) { const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+    bits.push({ x: ox, y: oy, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7, r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 }); }
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => { p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); cx.restore(); });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+newRound();
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

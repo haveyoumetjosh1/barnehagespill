@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nye tegninger – fase 3</title>
+<link rel="stylesheet" href="felles.css?v=4">
+<style>
+  body { padding: 20px; }
+  h1 { margin: 0 0 4px; } h2 { margin: 28px 0 10px; } h3 { margin: 16px 0 8px; display: flex; align-items: center; gap: 10px; }
+  h3 i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
+  p { color: var(--muted); margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .card { background: var(--surface); border-radius: 16px; padding: 8px; text-align: center; font-weight: bold; font-size: 15px; }
+  .card.new { box-shadow: 0 0 0 3px #FFC93C; }
+  .card .art { width: 100%; height: auto; display: block; }
+  .pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .pair { background: var(--surface); border-radius: 16px; padding: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: center; font-weight: bold; font-size: 15px; }
+  .pair .art { width: 100%; height: auto; display: block; }
+  .baskets { display: flex; gap: 14px; flex-wrap: wrap; }
+  .baskets .card { width: 170px; }
+</style>
+</head>
+<body>
+<h1>Nye tegninger – fase 3: Kategorier og memory</h1>
+<p>Tegninger med gul ring er nye. De andre fantes fra før.</p>
+<div id="out"></div>
+<script src="kunst.js?v=12"></script>
+<script src="kategori-data.js?v=1"></script>
+<script>
+const NEW = new Set("lue votter genser skjerf stovler helikopter brannbil gaffel tallerken sofa tannborste lampe bamse klosser botte blad stein kongle vind appelsin agurk potet brokkoli bein papir pute blomst".split(" "));
+const card = k => `<div class="card${NEW.has(k) ? " new" : ""}">${ART.svg(k)}${KAT.navn(k)}</div>`;
+let h = "";
+for (const s of KAT.SETT) {
+  h += `<h2>${s.navn}</h2>`;
+  if (s.former) {
+    h += `<h3>Former</h3><div class="grid">` + Object.keys(ART.forms).map((f, i) => `<div class="card new">${ART.form(f, Object.keys(ART.colors)[i])}${ART.forms[f]}</div>`).join("") + "</div>";
+    h += `<h3>Farger</h3><div class="grid">` + Object.entries(ART.colors).map(([c, [, n]]) => `<div class="card new">${ART.form("sirkel", c)}${n}</div>`).join("") + "</div>";
+    continue;
+  }
+  for (const k of s.kat) h += `<h3><i style="background:${k.farge}"></i>${k.navn}</h3><div class="grid">${k.ting.map(card).join("")}</div>`;
+}
+h += `<h2>Kurvene barna sorterer i</h2><div class="baskets">` + KAT.SETT[0].kat.map(k => `<div class="card new">${ART.kurv(k.farge)}${k.navn}</div>`).join("") + "</div>";
+h += `<h2>Memory: par som hører sammen</h2><div class="pairs">` + KAT.PAR.map(([a, b]) => `<div class="pair"><div>${ART.svg(a)}${KAT.navn(a)}</div><div>${ART.svg(b)}${KAT.navn(b)}</div></div>`).join("") + "</div>";
+h += `<h2>Ikon til Lekeveien-ruta «Hva passer ikke?»</h2><div class="grid"><div class="card new" style="background:#C2410C">${ART.svg("ikonPasser")}</div></div>`;
+document.getElementById("out").innerHTML = h;
+</script>
+</body>
+</html>

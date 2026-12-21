@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stav ordet!</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  .play { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 14px 28px; }
+  .picture {
+    width: clamp(150px, calc(27 * var(--vh)), 250px); height: clamp(130px, calc(23 * var(--vh)), 220px); padding: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface); border-radius: 32px;
+  }
+  .picture .art { width: auto; height: 100%; }
+  .picture.pop { animation: pop .6s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { from { transform: scale(.3) rotate(-15deg); opacity: 0; } }
+
+  .slots { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .slot {
+    width: clamp(52px, calc(8 * var(--vw)), 84px); height: clamp(62px, calc(9.5 * var(--vw)), 100px); border-radius: 14px;
+    border: 3px dashed #B4C0D6; background: var(--surface); display: flex; align-items: center; justify-content: center;
+    font-size: clamp(38px, calc(6 * var(--vw)), 64px); font-weight: bold; color: #fff;
+  }
+  .slot.next { border: 3px solid var(--cheer); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { box-shadow: 0 0 0 6px rgba(242,169,34,.3); } }
+  .slot.filled { border: 3px solid transparent; animation: fill .45s; }
+  @keyframes fill { 0% { transform: scale(.3); } 60% { transform: scale(1.2); } }
+  .slot.missed { border: 3px solid var(--action); background: #FDE8E7; color: var(--action); }
+
+  .status { display: flex; gap: 18px; align-items: center; color: var(--muted); font-size: 17px; min-height: 28px; }
+  .status b { color: var(--ink); }
+  .hearts { font-size: 20px; letter-spacing: 1px; }
+  .stars { display: none; }
+
+  .keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; width: min(880px, 100%); margin-top: 6px; }
+  .key {
+    font: inherit; font-weight: bold; font-size: clamp(22px, calc(3.4 * var(--vw)), 32px); height: clamp(48px, calc(7 * var(--vw)), 64px);
+    color: var(--ink); background: var(--surface); border: none; border-radius: 12px; cursor: pointer;
+    box-shadow: 0 3px 0 var(--line);
+  }
+  .key:hover { background: #F6F9FE; }
+  .key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
+  .key.wrong { background: #FDE8E7; color: var(--action); animation: shake .4s; }
+  .key.hint { background: #FFF1CF; animation: wiggle .5s 4; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @keyframes wiggle { 50% { transform: scale(1.2) rotate(8deg); } }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html" class="here">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="toolbar">
+  <div class="setting">Ord
+    <div class="seg" id="levels">
+      <button data-level="3">3 bokstaver</button>
+      <button data-level="45">4–5 bokstaver</button>
+      <button data-level="long">Lange ord</button>
+      <button data-level="mix">Bland alt</button>
+    </div>
+  </div>
+  <div class="setting">Rekkefølge
+    <div class="seg" id="order">
+      <button data-order="1">I riktig rekkefølge</button>
+      <button data-order="0">Hvilken som helst</button>
+    </div>
+  </div>
+  <div class="setting">Forsøk
+    <div class="seg" id="tries">
+      <button data-tries="0">Ubegrenset</button>
+      <button data-tries="5">5 feil</button>
+    </div>
+  </div>
+</div>
+
+<div class="play">
+  <div class="picture" id="picture"></div>
+  <div class="slots" id="slots"></div>
+  <div class="status">
+    <span>Ord klart: <b id="score">0</b></span><span class="stars" id="stars"></span>
+    <span class="hearts" id="hearts"></span>
+  </div>
+  <div class="actions">
+    <button class="btn" id="sayBtn">Hør ordet</button>
+    <button class="btn" id="hintBtn">Hjelp meg</button>
+    <button class="btn" id="skipBtn">Nytt ord</button>
+  </div>
+  <div class="keys" id="keys"></div>
+</div>
+
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+
+<script src="kunst.js?v=12"></script>
+<script src="konkurranse.js"></script>
+<script>
+/* Ordliste: ord som 5-åringer kjenner, med et tydelig bilde. Mange ord med 3 bokstaver. */
+const WORDS = ART.words; // [ord, tegning] fra kunst.js
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ".split("");
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"]; // bokstavfargene
+const PRAISE = ["Riktig!", "Supert!", "Så flink du er!", "Kjempebra!", "Helt riktig!", "Du klarte det!"];
+const ico = k => `<span class="ico">${ART.svg(k)}</span>`;
+
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const colorFor = ch => COLORS[ch.codePointAt(0) % COLORS.length];
+function letterHTML(ch) {
+  if (ch === "I") return '<span class="bar-i" role="img" aria-label="I"></span>';
+  return ch;
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+let level = localStorage.getItem("stavLevel") || "3";
+let maxMistakes = +(localStorage.getItem("stavTries") || 0);
+let inOrder = localStorage.getItem("stavOrder") !== "0"; // av: bokstavene kan tas i hvilken som helst rekkefølge
+let deck = [], word = "", pic = "", pos = 0, mistakes = 0, done = false, score = 0;
+let filled = []; // hvilke ruter som er fylt ut
+
+function wordsFor(lv) {
+  const three = WORDS.filter(w => w[0].length === 3);
+  if (lv === "3") return three;
+  if (lv === "45") return WORDS.filter(w => w[0].length === 4 || w[0].length === 5);
+  if (lv === "long") return WORDS.filter(w => w[0].length >= 6);
+  // bland alt: 3-bokstavsord kommer dobbelt så ofte
+  return [...three, ...three, ...WORDS.filter(w => w[0].length > 3)];
+}
+
+// ventetiden før neste runde; nullstilles når en ny runde starter, så den gamle ikke bytter ut den nye
+let roundTimer = null;
+function nextWord() {
+  clearTimeout(roundTimer); roundTimer = null;
+  if (!deck.length) {
+    deck = shuffle(wordsFor(level).slice());
+    if (deck.length > 1 && deck[deck.length - 1][0] === word) deck.unshift(deck.pop()); // ikke samme ord to ganger
+  }
+  [word, pic] = deck.pop();
+  pos = 0; mistakes = 0; done = false; filled = [...word].map(() => false);
+  const p = $("picture");
+  p.innerHTML = ART.svg(pic);
+  p.classList.remove("pop"); void p.offsetWidth; p.classList.add("pop");
+  $("slots").innerHTML = [...word].map((_, i) => `<div class="slot" id="s${i}"></div>`).join("");
+  markNext();
+  updateHearts();
+}
+
+function markNext() {
+  document.querySelectorAll(".slot.next").forEach(s => s.classList.remove("next"));
+  if (inOrder && pos < word.length) $("s" + pos).classList.add("next");
+}
+/* ruta som denne bokstaven skal i: neste rute i rekkefølge, eller første tomme rute med den bokstaven */
+function slotFor(ch) {
+  if (inOrder) return word[pos] === ch ? pos : -1;
+  return [...word].findIndex((c, i) => c === ch && !filled[i]);
+}
+/* bokstaver som mangler (for «Hjelp meg») */
+function missingLetters() { return [...word].filter((c, i) => !filled[i]); }
+
+function updateHearts() {
+  $("hearts").innerHTML = maxMistakes ? ico("hjerte").repeat(maxMistakes - mistakes) + ico("hjerteTom").repeat(mistakes) : "";
+}
+
+function press(ch) {
+  if (done) return;
+  const key = document.querySelector(`.key[data-ch="${ch}"]`);
+  const i = slotFor(ch);
+  if (i >= 0) {
+    const s = $("s" + i);
+    s.innerHTML = letterHTML(ch);
+    s.style.background = colorFor(ch);
+    s.classList.add("filled");
+    filled[i] = true;
+    pos++;
+    markNext();
+    if (pos === word.length) win(key);
+  } else {
+    if (key) { key.classList.remove("wrong"); void key.offsetWidth; key.classList.add("wrong"); setTimeout(() => key.classList.remove("wrong"), 600); }
+    if (maxMistakes) {
+      mistakes++;
+      updateHearts();
+      if (mistakes >= maxMistakes) lose();
+    }
+  }
+}
+
+function win(from) {
+  done = true;
+  score++;
+  $("score").textContent = score;
+  $("stars").innerHTML = ico("stjerne").repeat(((score - 1) % 10) + 1);
+  banner(`${pick(PRAISE)}<div style="font-size:1.3em;margin-top:6px">${[...word].map(letterHTML).join("")}</div>`, 1900);
+  say(word);
+  confetti(score % 10 === 0 ? 260 : 160, from);
+  roundTimer = setTimeout(() => after(true), 2400);
+}
+
+function lose() {
+  done = true;
+  // vis resten av ordet, så barna lærer det
+  for (let i = 0; i < word.length; i++) {
+    if (filled[i]) continue;
+    const s = $("s" + i);
+    s.innerHTML = letterHTML(word[i]);
+    s.classList.add("missed");
+  }
+  markNext();
+  banner(`Ikke denne gangen!<div style="font-size:.7em;margin-top:6px">Ordet var ${[...word].map(letterHTML).join("")}</div>`, 2800);
+  say(word);
+  roundTimer = setTimeout(() => after(false), 4000);
+}
+
+let bannerTimer;
+function banner(html, ms) {
+  const b = $("banner");
+  b.innerHTML = html;
+  b.classList.add("show");
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove("show"), ms);
+}
+
+/* opplesing på norsk, hvis maskinen har en norsk stemme */
+let norVoice = null;
+function findVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const v = speechSynthesis.getVoices();
+  norVoice = v.find(x => /^(nb|no|nn)\b/i.test(x.lang)) || null;
+  $("sayBtn").style.display = norVoice ? "" : "none";
+}
+function say(text) {
+  if (!norVoice) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.toLowerCase());
+  u.voice = norVoice; u.lang = norVoice.lang; u.rate = 0.85;
+  speechSynthesis.speak(u);
+}
+if ("speechSynthesis" in window) { findVoice(); speechSynthesis.onvoiceschanged = findVoice; }
+else $("sayBtn").style.display = "none";
+
+/* konfetti */
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  if (from) { // sprut ut fra tingen som ble trykket på
+    const b = from.getBoundingClientRect(), ox = b.left + b.width / 2, oy = b.top + b.height / 2, sp = Math.min(b.width, 70);
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+      bits.push({ x: ox + (Math.random() - .5) * sp, y: oy + (Math.random() - .5) * sp * .5, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7,
+        r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 });
+    }
+    if (!raf) raf = requestAnimationFrame(tick);
+    return;
+  }
+  for (let i = 0; i < n; i++) bits.push({
+    x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .4,
+    vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4,
+    r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0
+  });
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => {
+    p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a);
+    cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+    cx.restore();
+  });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+
+/* tastatur på skjermen: A–Å */
+$("keys").innerHTML = ALPHABET.map(ch => `<button class="key" data-ch="${ch}">${letterHTML(ch)}</button>`).join("");
+document.querySelectorAll(".key").forEach(k => k.onclick = () => press(k.dataset.ch));
+document.addEventListener("keydown", e => {
+  const ch = e.key.length === 1 ? e.key.toUpperCase() : "";
+  if (ALPHABET.includes(ch)) press(ch);
+});
+
+function setLevel(l) {
+  level = l; localStorage.setItem("stavLevel", l);
+  document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", b.dataset.level === l));
+  deck = []; nextWord();
+}
+function setTries(t) {
+  maxMistakes = t; localStorage.setItem("stavTries", t);
+  document.querySelectorAll("#tries button").forEach(b => b.classList.toggle("on", +b.dataset.tries === t));
+  mistakes = 0; updateHearts();
+}
+function setOrder(o) {
+  inOrder = o; localStorage.setItem("stavOrder", o ? "1" : "0");
+  document.querySelectorAll("#order button").forEach(b => b.classList.toggle("on", (b.dataset.order === "1") === o));
+  markNext();
+}
+document.querySelectorAll("#order button").forEach(b => b.onclick = () => setOrder(b.dataset.order === "1"));
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => setLevel(b.dataset.level));
+document.querySelectorAll("#tries button").forEach(b => b.onclick = () => setTries(+b.dataset.tries));
+$("sayBtn").onclick = () => say(word);
+$("hintBtn").onclick = () => {
+  if (done) return;
+  const ch = inOrder ? word[pos] : pick(missingLetters());
+  const k = document.querySelector(`.key[data-ch="${ch}"]`);
+  k.classList.remove("hint"); void k.offsetWidth; k.classList.add("hint");
+  setTimeout(() => k.classList.remove("hint"), 2100);
+};
+$("skipBtn").onclick = () => { if (done) return; if (Comp.active) lose(); else nextWord(); };
+
+/* ---------- konkurranse ---------- */
+function after(ok) { if (!(window.Comp && Comp.roundOver(ok))) nextWord(); }
+let savedTries = maxMistakes;
+function lock(on) {
+  if (on) { savedTries = maxMistakes; maxMistakes = 5; }
+  else maxMistakes = savedTries;
+  document.querySelectorAll("#tries button").forEach(b => b.classList.toggle("on", +b.dataset.tries === maxMistakes));
+  $("skipBtn").textContent = on ? "Gi opp" : "Nytt ord";
+  mistakes = 0; updateHearts();
+}
+// konkurransen kan velge nivå for hver runde (uten å endre det som er lagret)
+const COMP_LEVELS = ["3", "45", "long"];
+function compRound(lv) {
+  const want = lv == null ? (localStorage.getItem("stavLevel") || "3") : COMP_LEVELS[lv];
+  if (want !== level) { level = want; deck = []; }
+  document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", b.dataset.level === level));
+  nextWord();
+}
+Comp.init({ toolbar: document.querySelector(".toolbar"), startRound: compRound, lock, levels: ["3 bokstaver", "4–5 bokstaver", "lange ord"] });
+
+setTries(maxMistakes);
+setOrder(inOrder);
+setLevel(level);
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>

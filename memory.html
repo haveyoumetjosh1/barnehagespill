@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory</title>
+<link rel="stylesheet" href="felles.css?v=5">
+<script src="storskjerm.js?v=2"></script>
+<style>
+  body { display: flex; flex-direction: column; min-height: calc(100 * var(--vh)); }
+  .stage-wrap { flex: 1; display: flex; gap: 18px; padding: 8px 14px 20px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+  .board { display: grid; gap: clamp(6px, calc(1 * var(--vw)), 12px); grid-template-columns: repeat(var(--cols), var(--c)); }
+  .mcard { width: var(--c); aspect-ratio: 3 / 3.6; perspective: 800px; border: none; background: none; padding: 0; cursor: pointer; font: inherit; }
+  .mcard .in { position: relative; width: 100%; height: 100%; transition: transform .45s; transform-style: preserve-3d; }
+  .mcard.up .in, .mcard.done .in { transform: rotateY(180deg); }
+  .mcard .face { position: absolute; inset: 0; border-radius: 16px; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .mcard .back { background: #2F3E73; box-shadow: 0 5px 0 #1E2A4A; }
+  .mcard .back .art { width: 52%; height: auto; opacity: .9; }
+  .mcard .front { background: var(--surface); transform: rotateY(180deg); box-shadow: 0 5px 0 #D7DEE9; padding: 4px; font-weight: bold; font-size: clamp(11px, calc(1.2 * var(--vw)), 15px); color: var(--ink); }
+  .mcard .front .art { width: 86%; height: auto; }
+  .mcard.done .front { box-shadow: 0 0 0 4px var(--tc, #1F9E66), 0 5px 0 #D7DEE9; }
+  .mcard.done { cursor: default; }
+  .side { width: 230px; display: flex; flex-direction: column; gap: 10px; }
+  .nowturn { background: var(--surface); border-radius: 18px; padding: 12px; text-align: center; font-size: 15px; color: var(--muted); }
+  .nowturn b { display: block; font-size: 26px; color: var(--tc); }
+  .team { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 8px 12px; font-weight: bold; border: 3px solid transparent; }
+  .team.now { border-color: var(--tc); }
+  .team i { width: 18px; height: 18px; border-radius: 50%; background: var(--tc); }
+  .team span { flex: 1; } .team em { font-style: normal; font-size: 22px; }
+  .pairs-won { display: flex; flex-wrap: wrap; gap: 2px; }
+  .pairs-won .art { width: 26px; height: 26px; }
+  .hide { display: none !important; }
+  /* utskrift: 12 kort per ark, med stiplede klippelinjer */
+  #printArea { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body { background: #fff !important; height: auto !important; display: block !important; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    .psheet { height: 276mm; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .psheet:last-child { break-after: auto; page-break-after: auto; }
+    .pc { border: 1.5px dashed #9AA4B4; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14pt; font-weight: bold; color: #1E2A4A; }
+    .pc .art { width: 46mm; height: 46mm; }
+    .pc.backside { background: #2F3E73; }
+    .pc.backside .art { width: 30mm; height: 30mm; }
+  }
+</style>
+</head>
+<body>
+<nav class="tabs">
+  <a href="index.html">Bokstavtrekning</a>
+  <a href="find.html?mode=numbers">Finn tallet</a>
+  <a href="find.html?mode=letters">Finn bokstaven</a>
+  <a href="bingo.html?mode=letters">Bokstavbingo</a>
+  <a href="bingo.html?mode=numbers">Tallbingo 1–75</a>
+  <a href="stav.html">Stav ordet</a>
+  <a href="setninger.html">Bildesetninger</a>
+  <a href="setninger.html?mode=hull">Setning med hull</a>
+  <a href="preposisjoner.html">Hvor er katten?</a>
+  <a href="kategori.html">Sorter</a>
+  <a href="kategori.html?mode=passer">Hva passer ikke?</a>
+  <a href="memory.html" class="here">Memory</a>
+  <a href="lekeveien.html">Lekeveien</a>
+  <a href="hjul.html">Lykkehjulet</a>
+  <a href="reise.html">Reisekart</a>
+</nav>
+
+<div class="toolbar">
+  <div class="setting">Nivå
+    <div class="seg" id="levels"><button data-level="0">Lett (12 kort)</button><button data-level="1">Middels (16)</button><button data-level="2">Vanskelig (24)</button></div>
+  </div>
+  <div class="setting">Par
+    <div class="seg" id="kinds"><button data-kind="par">Hører sammen</button><button data-kind="like">Like bilder</button></div>
+  </div>
+  <div class="setting">Spillere
+    <div class="seg" id="teams"><button data-n="1">Alene</button><button data-n="2">2 lag</button><button data-n="3">3 lag</button><button data-n="4">4 lag</button></div>
+  </div>
+  <button class="btn primary" id="newBtn">Nytt spill</button>
+  <button class="btn" id="printBtn">Skriv ut kortene</button>
+</div>
+
+<div class="stage-wrap">
+  <div class="board" id="board"></div>
+  <div class="side">
+    <div class="nowturn" id="turn"></div>
+    <div id="teamList" style="display:grid;gap:8px"></div>
+  </div>
+</div>
+<div class="banner" id="banner"></div>
+<canvas id="confetti"></canvas>
+<div id="printArea"></div>
+
+<script src="kunst.js?v=12"></script>
+<script src="kategori-data.js?v=1"></script>
+<script>
+const COLORS = ["#E8473F","#2F6FDB","#E8890C","#1F9E66","#8B5BD6","#D9468F"];
+const TEAMS = [["Lag Rød", "#E8473F"], ["Lag Blå", "#2F6FDB"], ["Lag Grønn", "#1F9E66"], ["Lag Oransje", "#E8890C"]];
+const $ = id => document.getElementById(id);
+let level = +(localStorage.getItem("memLevel") || 0);
+let kind = localStorage.getItem("memKind") === "like" ? "like" : "par";
+let nTeams = +(localStorage.getItem("memTeams") || 2);
+let pairs = [], cards = [], open = [], lock = false, teams = [], turn = 0, moves = 0;
+
+function mark() {
+  document.querySelectorAll("#levels button").forEach(b => b.classList.toggle("on", +b.dataset.level === level));
+  document.querySelectorAll("#kinds button").forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
+  document.querySelectorAll("#teams button").forEach(b => b.classList.toggle("on", +b.dataset.n === nTeams));
+}
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => { level = +b.dataset.level; localStorage.setItem("memLevel", level); newGame(); });
+document.querySelectorAll("#kinds button").forEach(b => b.onclick = () => { kind = b.dataset.kind; localStorage.setItem("memKind", kind); newGame(); });
+document.querySelectorAll("#teams button").forEach(b => b.onclick = () => { nTeams = +b.dataset.n; localStorage.setItem("memTeams", nTeams); newGame(); });
+$("newBtn").onclick = newGame;
+
+function newGame() {
+  mark(); lock = false; open = []; turn = 0; moves = 0;
+  pairs = KAT.memoryPairs(level, kind);
+  cards = KAT.shuffle(pairs.flatMap((p, i) => [{ k: p[0], pair: i }, { k: p[1], pair: i }]));
+  teams = TEAMS.slice(0, nTeams).map(([name, color]) => ({ name, color, points: 0, won: [] }));
+  const cols = cards.length <= 12 ? 4 : cards.length <= 16 ? 4 : 6, rows = cards.length / cols;
+  $("board").style.setProperty("--cols", cols);
+  grid = { rows, cols };
+  fitBoard();
+  $("board").innerHTML = cards.map((c, i) => `<button class="mcard" data-i="${i}" aria-label="kort"><div class="in">
+    <div class="face back">${ART.svg("stjerneHvit")}</div><div class="face front">${KAT.art(c.k)}${KAT.navn(c.k)}</div></div></button>`).join("");
+  $("board").querySelectorAll(".mcard").forEach(b => b.onclick = () => flip(b));
+  drawTeams();
+  fitBoard();
+}
+// kortene skal få plass på skjermen uten å rulle: mål plassen som er igjen under menyene
+let grid = { rows: 3, cols: 4 };
+function fitBoard() {
+  const b = $("board"), Z = ZM(), gap = parseFloat(getComputedStyle(b).rowGap) || 8;
+  const free = (innerHeight - b.getBoundingClientRect().top - scrollY) / Z - 24;
+  const byH = Math.max(50, (free - (grid.rows - 1) * gap) / grid.rows / 1.2);
+  b.style.setProperty("--c", `min(${byH.toFixed(1)}px, calc(${(70 / grid.cols).toFixed(1)} * var(--vw)), 170px)`);
+}
+addEventListener("resize", fitBoard);
+function drawTeams() {
+  const t = teams[turn];
+  $("turn").style.setProperty("--tc", t.color);
+  $("turn").innerHTML = nTeams > 1 ? `Sin tur:<b>${t.name}</b>` : `Forsøk:<b style="color:var(--ink)">${moves}</b>`;
+  $("teamList").innerHTML = teams.map((x, i) => `<div class="team${i === turn && nTeams > 1 ? " now" : ""}" style="--tc:${x.color}"><i></i><span>${x.name}<div class="pairs-won">${x.won.map(k => KAT.art(k)).join("")}</div></span><em>${x.points}</em></div>`).join("");
+}
+function flip(b) {
+  const c = cards[+b.dataset.i];
+  if (lock || b.classList.contains("up") || b.classList.contains("done")) return;
+  b.classList.add("up"); open.push(b);
+  if (open.length < 2) return;
+  moves++; lock = true;
+  const [a, z] = open.map(x => cards[+x.dataset.i]);
+  if (a.pair === z.pair) {
+    const t = teams[turn];
+    setTimeout(() => {
+      open.forEach(x => { x.classList.remove("up"); x.classList.add("done"); x.style.setProperty("--tc", nTeams > 1 ? t.color : "#1F9E66"); });
+      t.points++; t.won.push(a.k); open = []; lock = false;
+      confetti(70, b);
+      const left = document.querySelectorAll(".mcard:not(.done)").length;
+      showBanner(left ? (kind === "par" ? `${cap(KAT.navn(a.k))} og ${KAT.navn(z.k)}!` : "Et par!") : "Ferdig!");
+      drawTeams(); // samme lag får en tur til etter et par
+      if (!left) finish();
+    }, 650);
+  } else {
+    setTimeout(() => {
+      open.forEach(x => x.classList.remove("up")); open = []; lock = false;
+      turn = (turn + 1) % teams.length; drawTeams();
+    }, 1500);
+  }
+}
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+function finish() {
+  setTimeout(() => {
+    confetti(220);
+    if (nTeams === 1) { showBanner(`Ferdig på ${moves} forsøk!`, 4000); return; }
+    const best = Math.max(...teams.map(t => t.points)), win = teams.filter(t => t.points === best);
+    showBanner(win.length > 1 ? "Uavgjort! Alle er flinke!" : `${win[0].name} vant!`, 4500);
+  }, 900);
+}
+
+/* ---------- utskrift: kortene i spillet, pluss bakside-ark ---------- */
+$("printBtn").onclick = () => {
+  const list = KAT.shuffle(pairs.flatMap(p => [p[0], p[1]])), out = [];
+  for (let i = 0; i < list.length; i += 12) {
+    const part = list.slice(i, i + 12);
+    out.push(`<section class="psheet">${part.map(k => `<div class="pc">${KAT.art(k)}${KAT.navn(k)}</div>`).join("")}</section>`);
+  }
+  $("printArea").innerHTML = out.join("");
+  setTimeout(() => window.print(), 60);
+};
+addEventListener("afterprint", () => { $("printArea").innerHTML = ""; });
+
+/* ---------- banner og konfetti ---------- */
+let bannerTimer;
+function showBanner(text, ms = 1500) { const b = $("banner"); b.textContent = text; b.classList.add("show"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("show"), ms); }
+const cv = $("confetti"), cx = cv.getContext("2d");
+let bits = [], raf = null;
+function confetti(n, from) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const b = from ? from.getBoundingClientRect() : null;
+  const ox = b ? b.left + b.width / 2 : innerWidth / 2, oy = b ? b.top + b.height / 2 : innerHeight * .45;
+  for (let i = 0; i < n; i++) { const ang = Math.random() * Math.PI * 2, v = 3 + Math.random() * 11;
+    bits.push({ x: ox, y: oy, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 7, r: Math.random() * 6 + 4, c: COLORS[i % COLORS.length], a: Math.random() * 6, life: 0 }); }
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  bits.forEach(p => { p.vy += .4; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += .2; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); cx.restore(); });
+  bits = bits.filter(p => p.y < cv.height + 20 && p.life < 300);
+  raf = bits.length ? requestAnimationFrame(tick) : (cx.clearRect(0, 0, cv.width, cv.height), null);
+}
+newGame();
+</script>
+<script src="lyd.js?v=1"></script>
+</body>
+</html>
